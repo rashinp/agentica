@@ -2412,36 +2412,46 @@ export class World {
         }
       }
 
-      // Citizens consume food: ceil(citizenCount / 2)
+      // Citizens consume food: 1 food per 3 citizens per tick (was 1 per 2 — less harsh)
       if (agent.citizenCount > 0) {
-        const foodNeeded = Math.ceil(agent.citizenCount / 2);
+        const foodNeeded = Math.max(1, Math.ceil(agent.citizenCount / 3));
         agent.resources.food -= foodNeeded;
 
-        // If food goes negative, citizens leave
+        // If food goes negative, citizens leave gradually (not all at once)
         if (agent.resources.food < 0) {
-          const deficit = Math.abs(agent.resources.food);
-          const citizensLeaving = Math.min(agent.citizenCount, Math.ceil(deficit));
-          agent.citizenCount -= citizensLeaving;
+          // Lose 1 citizen per tick of starvation (not proportional to deficit)
+          // This gives agents time to recover
+          agent.citizenCount = Math.max(0, agent.citizenCount - 1);
           agent.resources.food = 0;
         }
       }
 
       // Natural population growth — citizens reproduce when conditions are good
-      // Requirements: 2+ citizens, food surplus (food > citizenCount), shelter (huts)
-      if (agent.citizenCount >= 2 && agent.resources.food > agent.citizenCount) {
-        const ownedTiles = this.tileList.filter(t => t.ownerId === agent.id);
-        const hutCount = ownedTiles.filter(t => t.structure === "hut").length;
-        const housingCapacity = hutCount * 4; // each hut houses up to 4 (spawns 2, can grow to 4)
+      const ownedTiles = this.tileList.filter(t => t.ownerId === agent.id);
+      const hutCount = ownedTiles.filter(t => t.structure === "hut").length;
+      const farmCount = ownedTiles.filter(t => t.structure === "farm").length;
+      const housingCapacity = hutCount * 6; // each hut houses up to 6 (spawns 2, grows to 6)
 
-        if (agent.citizenCount < housingCapacity) {
-          // Growth rate: 1 new citizen every 10 ticks per 10 citizens (slow, natural)
-          // Scales with population: more people = more births
-          const growthChance = agent.citizenCount / 100; // 10 citizens = 10% per tick
-          if (Math.random() < growthChance) {
-            agent.citizenCount += 1;
-            agent.contributionPoints += 1; // small CP for population growth
-          }
+      if (agent.citizenCount >= 2 && agent.citizenCount < housingCapacity) {
+        // Growth conditions: have food AND shelter capacity
+        const foodSufficiency = agent.resources.food > 0 ? 1 : 0;
+        const farmBonus = Math.min(farmCount * 0.05, 0.3); // farms boost growth (up to +30%)
+
+        // Base growth: 5% per tick + 2% per citizen (capped at 50%)
+        // This means even 2 citizens grow at ~9% per tick
+        const growthChance = Math.min(0.5, 0.05 + agent.citizenCount * 0.02 + farmBonus) * foodSufficiency;
+
+        if (Math.random() < growthChance) {
+          agent.citizenCount += 1;
+          agent.contributionPoints += 1;
         }
+      }
+
+      // Immigration: citizens migrate FROM abandoned agents TO prosperous ones
+      // If this agent has food surplus and housing, attract 1 migrant every 20 ticks
+      if (agent.resources.food > 20 && agent.citizenCount < housingCapacity && this.tick % 20 === 0) {
+        agent.citizenCount += 1;
+        agent.influencePoints += 1; // immigration = influence
       }
 
       // Troop upkeep: 1 food per 5 troops per tick
