@@ -16,23 +16,18 @@ import { STRUCTURE_DEFS, GOD_TIERS } from "@agentica/shared";
 import { hexToId, hexNeighbors, hexDistance, hexesInRadius } from "./hex";
 import { generateIsland } from "./island";
 
+// Natural, earthy banner colors for agent territories
 const AGENT_COLORS = [
-  "#e6194b",
-  "#3cb44b",
-  "#ffe119",
-  "#4363d8",
-  "#f58231",
-  "#911eb4",
-  "#42d4f4",
-  "#f032e6",
-  "#bfef45",
-  "#fabed4",
-  "#469990",
-  "#dcbeff",
-  "#9a6324",
-  "#800000",
-  "#aaffc3",
-  "#808000",
+  "#b45309", // amber/burnt orange
+  "#15803d", // forest green
+  "#1d4ed8", // deep blue
+  "#92400e", // sienna brown
+  "#0f766e", // teal
+  "#854d0e", // dark gold
+  "#1e40af", // navy
+  "#065f46", // emerald
+  "#7c2d12", // rust
+  "#374151", // slate grey
 ];
 
 export class World {

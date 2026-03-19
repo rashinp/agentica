@@ -46,7 +46,7 @@ export function GrassDecoration({ q, r, surfaceY }: TerrainDecorationProps) {
 
     const flowers: { x: number; z: number; color: string }[] = [];
     const flowerCount = Math.floor(seededRandom(q, r, 100) * 2.5); // 0-2
-    const flowerColors = ["#fbbf24", "#a855f7", "#f0f0f0"];
+    const flowerColors = ["#fbbf24", "#f0f0f0", "#e8b960"];
     for (let i = 0; i < flowerCount; i++) {
       const angle = seededRandom(q, r, 200 + i * 2) * Math.PI * 2;
       const dist = 0.2 + seededRandom(q, r, 201 + i * 2) * 0.5;
@@ -183,11 +183,11 @@ export function RockDecoration({ q, r, surfaceY }: TerrainDecorationProps) {
     if (hasCrystal) {
       const cAngle = seededRandom(q, r, 810) * Math.PI * 2;
       const cDist = 0.2 + seededRandom(q, r, 811) * 0.35;
-      const isCyan = seededRandom(q, r, 812) > 0.5;
+      const isQuartz = seededRandom(q, r, 812) > 0.5;
       crystal = {
         x: Math.cos(cAngle) * cDist,
         z: Math.sin(cAngle) * cDist,
-        color: isCyan ? "#22d3ee" : "#a855f7",
+        color: isQuartz ? "#d1d5db" : "#a8ccd7", // quartz white or pale mineral blue
       };
     }
 
