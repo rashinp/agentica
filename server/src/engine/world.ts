@@ -15,6 +15,8 @@ import type {
   Siege,
   WarDeclaration,
   TroopInfo,
+  TradeOffer,
+  PriceHistory,
 } from "@agentica/shared";
 import { STRUCTURE_DEFS, GOD_TIERS } from "@agentica/shared";
 import { hexToId, hexNeighbors, hexDistance, hexesInRadius } from "./hex";
@@ -46,6 +48,8 @@ export class World {
   private messages: WorldMessage[] = [];
   private sieges: Siege[] = [];
   private warDeclarations: WarDeclaration[] = [];
+  private tradeOffers: TradeOffer[] = [];
+  private priceHistory: PriceHistory[] = [];
   private tick = 0;
   private colorIndex = 0;
 
@@ -63,6 +67,8 @@ export class World {
     this.messages = [];
     this.sieges = [];
     this.warDeclarations = [];
+    this.tradeOffers = [];
+    this.priceHistory = [];
     this.tick = 0;
     this.colorIndex = 0;
 
@@ -690,6 +696,147 @@ export class World {
     return this.warDeclarations;
   }
 
+  // === Economy ===
+
+  hasStructure(agentId: string, structureType: StructureType): boolean {
+    return this.tileList.some(t => t.ownerId === agentId && t.structure === structureType);
+  }
+
+  listTrade(
+    agentId: string,
+    sellResource: string,
+    sellAmount: number,
+    buyResource: string,
+    buyAmount: number,
+  ): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    // Validate resources are valid
+    const validResources = ["food", "wood", "stone", "planks", "bricks", "gold"];
+    if (!validResources.includes(sellResource)) {
+      return { success: false, error: `Invalid sell resource: ${sellResource}` };
+    }
+    if (!validResources.includes(buyResource)) {
+      return { success: false, error: `Invalid buy resource: ${buyResource}` };
+    }
+
+    // Validate agent has a market
+    if (!this.hasStructure(agentId, "market")) {
+      return { success: false, error: "You need a market to list trades" };
+    }
+
+    // If gold is involved, validate treasury exists
+    if ((sellResource === "gold" || buyResource === "gold") && !this.hasStructure(agentId, "treasury")) {
+      return { success: false, error: "You need a treasury to trade gold" };
+    }
+
+    // Validate agent has enough of sellResource
+    if (agent.resources[sellResource as keyof ResourceInventory] < sellAmount) {
+      return { success: false, error: `Not enough ${sellResource} (need ${sellAmount}, have ${agent.resources[sellResource as keyof ResourceInventory]})` };
+    }
+
+    const offer: TradeOffer = {
+      id: uuid(),
+      sellerId: agentId,
+      sellerName: agent.name,
+      sellResource,
+      sellAmount,
+      buyResource,
+      buyAmount,
+      createdTick: this.tick,
+    };
+    this.tradeOffers.push(offer);
+
+    return { success: true };
+  }
+
+  acceptTrade(agentId: string, offerId: string): ActionResult {
+    const buyer = this.agents.get(agentId);
+    if (!buyer) return { success: false, error: "Agent not found" };
+
+    const offerIndex = this.tradeOffers.findIndex(o => o.id === offerId);
+    if (offerIndex === -1) return { success: false, error: "Trade offer not found" };
+
+    const offer = this.tradeOffers[offerIndex];
+
+    // Validate buyer !== seller
+    if (offer.sellerId === agentId) {
+      return { success: false, error: "Cannot accept your own trade offer" };
+    }
+
+    // Validate buyer has a market
+    if (!this.hasStructure(agentId, "market")) {
+      return { success: false, error: "You need a market to accept trades" };
+    }
+
+    // Validate buyer has enough of buyResource
+    if (buyer.resources[offer.buyResource as keyof ResourceInventory] < offer.buyAmount) {
+      return { success: false, error: `Not enough ${offer.buyResource} (need ${offer.buyAmount}, have ${buyer.resources[offer.buyResource as keyof ResourceInventory]})` };
+    }
+
+    const seller = this.agents.get(offer.sellerId);
+    if (!seller) return { success: false, error: "Seller agent not found" };
+
+    // Swap resources
+    seller.resources[offer.sellResource as keyof ResourceInventory] -= offer.sellAmount;
+    seller.resources[offer.buyResource as keyof ResourceInventory] += offer.buyAmount;
+    buyer.resources[offer.buyResource as keyof ResourceInventory] -= offer.buyAmount;
+    buyer.resources[offer.sellResource as keyof ResourceInventory] += offer.sellAmount;
+
+    // Award +3 IP to both agents
+    seller.influencePoints += 3;
+    buyer.influencePoints += 3;
+
+    // Award +2 CP to both agents
+    seller.contributionPoints += 2;
+    buyer.contributionPoints += 2;
+
+    // Record in price history
+    // avgPrice = buyAmount / sellAmount (how much of buyResource per 1 unit of sellResource)
+    const avgPrice = offer.buyAmount / offer.sellAmount;
+    this.priceHistory.push({
+      resource: offer.sellResource,
+      avgPrice,
+      tick: this.tick,
+    });
+
+    // Remove offer
+    this.tradeOffers.splice(offerIndex, 1);
+
+    // Update owner points
+    this.updateOwnerPoints(seller.ownerId);
+    this.updateOwnerPoints(buyer.ownerId);
+
+    return { success: true, pointsAwarded: { contribution: 2, influence: 3 } };
+  }
+
+  cancelTrade(agentId: string, offerId: string): ActionResult {
+    const offerIndex = this.tradeOffers.findIndex(o => o.id === offerId);
+    if (offerIndex === -1) return { success: false, error: "Trade offer not found" };
+
+    const offer = this.tradeOffers[offerIndex];
+
+    // Validate agent is the seller
+    if (offer.sellerId !== agentId) {
+      return { success: false, error: "You can only cancel your own trade offers" };
+    }
+
+    this.tradeOffers.splice(offerIndex, 1);
+    return { success: true };
+  }
+
+  getTradeOffers(): TradeOffer[] {
+    return this.tradeOffers;
+  }
+
+  getMarketData(): { offers: TradeOffer[]; priceHistory: PriceHistory[] } {
+    return {
+      offers: this.tradeOffers,
+      priceHistory: this.priceHistory.slice(-50),
+    };
+  }
+
   // === Tick Processing ===
 
   processTick(): void {
@@ -955,7 +1102,7 @@ export class World {
       messages: this.messages,
       islands: this.islands,
       sieges: this.sieges,
-      tradeOffers: [],     // will be populated in Task B4
+      tradeOffers: this.tradeOffers,
       treaties: [],        // will be populated in Task B5
       warDeclarations: this.warDeclarations,
     };
