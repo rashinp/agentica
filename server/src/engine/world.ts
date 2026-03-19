@@ -225,6 +225,10 @@ export class World {
     return this.agentsByApiKey.get(apiKey) ?? null;
   }
 
+  getAgentByName(name: string): Agent | null {
+    return this.agentsByName.get(name) ?? null;
+  }
+
   getIslands(): Island[] {
     return this.islands;
   }

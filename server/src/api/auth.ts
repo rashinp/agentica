@@ -23,6 +23,30 @@ export function createAuthRouter(world: World): Router {
     }
   });
 
+  // Login: retrieve API key for an existing agent by name + ownerId
+  router.post("/login", (req: Request, res: Response) => {
+    const { name, ownerId } = req.body;
+    if (!name || !ownerId) {
+      res.status(400).json({ error: "name and ownerId are required" });
+      return;
+    }
+    const agent = world.getAgentByName(name);
+    if (!agent) {
+      res.status(404).json({ error: `Agent "${name}" not found` });
+      return;
+    }
+    if (agent.ownerId !== ownerId) {
+      res.status(403).json({ error: "ownerId does not match" });
+      return;
+    }
+    res.json({
+      agentId: agent.id,
+      apiKey: agent.apiKey,
+      name: agent.name,
+      message: "Logged in. Use apiKey in X-API-Key header.",
+    });
+  });
+
   return router;
 }
 
