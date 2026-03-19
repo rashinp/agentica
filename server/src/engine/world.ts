@@ -25,6 +25,7 @@ import { STRUCTURE_DEFS, GOD_TIERS } from "@agentica/shared";
 import { hexToId, hexNeighbors, hexDistance, hexesInRadius } from "./hex";
 import { generateIsland } from "./island";
 import { calculateCombatStrength, resolveSiegeTick } from "./combat";
+import { calculateDynamicCost, getGlobalResourceStats } from "./costs";
 
 // Natural, earthy banner colors for agent territories
 const AGENT_COLORS = [
@@ -1378,9 +1379,8 @@ export class World {
 
   /**
    * Calculate dynamic claim cost based on scarcity, agent expansion, tile quality, and island.
-   * Returns costs as a Record of resource name → amount. The resource types included
-   * in the cost are determined dynamically — any resource the world has can be part of
-   * the price. Currently uses the base resources (food, wood) but the system is extensible.
+   * Uses the generalized dynamic cost engine for pricing.
+   * Returns costs as a Record of resource name → amount.
    */
   calculateClaimCost(
     agent: Agent,
@@ -1397,44 +1397,54 @@ export class World {
     const claimedCount = claimableTiles.filter((t) => t.ownerId !== null).length;
     const claimedRatio = claimableTiles.length > 0 ? claimedCount / claimableTiles.length : 0;
 
-    // Multipliers
-    const scarcityMultiplier = 1 + claimedRatio * 2;           // 1.0 → 3.0
-    const expansionMultiplier = 1 + ownedTileCount / 10;       // 1.0 → 2.0 at 10 tiles → 3.0 at 20
-    const islandMultiplier = islandOrder;                       // 1x, 2x, 3x...
-    const richnessFactor = tile.resource
-      ? 1 + tile.resource.richness / 10
-      : 1.0;
+    // Count agents currently claiming tiles (demand factor)
+    const claimingAgentIds = new Set<string>();
+    for (const t of this.tileList) {
+      if (t.ownerId) claimingAgentIds.add(t.ownerId);
+    }
+    const totalAgents = this.agents.size;
+    const demandFactor = totalAgents > 0 ? claimingAgentIds.size / totalAgents : 0;
 
-    const combinedMultiplier = scarcityMultiplier * expansionMultiplier * islandMultiplier * richnessFactor;
+    // Gather global resource stats
+    const structureCounts: Record<string, number> = {};
+    for (const t of this.tileList) {
+      if (t.structure) {
+        structureCounts[t.structure] = (structureCounts[t.structure] ?? 0) + 1;
+      }
+    }
+    const resourceStats = getGlobalResourceStats(this.agents.values(), structureCounts);
 
-    // Base costs per resource type — this is the extensible part.
-    // Each entry: [resourceKey, baseCost]. Add new resources here as they're introduced.
-    const BASE_CLAIM_COSTS: [string, number][] = [
-      ["food", 2],
-      ["wood", 1],
-    ];
-
-    // Later islands may require additional resources
+    // Build base claim costs
+    const baseCosts: Record<string, number> = { food: 2, wood: 1 };
     if (islandOrder >= 2) {
-      BASE_CLAIM_COSTS.push(["stone", 1]);
+      baseCosts.stone = 1;
     }
     if (islandOrder >= 3) {
-      BASE_CLAIM_COSTS.push(["planks", 1]);
+      baseCosts.planks = 1;
     }
 
-    const costs: Record<string, number> = {};
-    for (const [resource, baseCost] of BASE_CLAIM_COSTS) {
-      costs[resource] = Math.ceil(baseCost * combinedMultiplier);
-    }
+    // Build cost context
+    const context = {
+      agentTileCount: ownedTileCount,
+      agentCitizenCount: agent.citizenCount,
+      islandOrder,
+      islandClaimedRatio: claimedRatio,
+      tileRichness: tile.resource ? tile.resource.richness : undefined,
+      resourceStats,
+      demandFactor,
+    };
+
+    const result = calculateDynamicCost(baseCosts, context);
 
     return {
-      costs,
+      costs: result.costs,
       breakdown: {
-        scarcityMultiplier: Math.round(scarcityMultiplier * 100) / 100,
-        expansionMultiplier: Math.round(expansionMultiplier * 100) / 100,
-        islandMultiplier,
-        richnessFactor: Math.round(richnessFactor * 100) / 100,
-        combinedMultiplier: Math.round(combinedMultiplier * 100) / 100,
+        multiplier: result.multiplier,
+        islandOrder,
+        claimedRatio: Math.round(claimedRatio * 100) / 100,
+        demandFactor: Math.round(demandFactor * 100) / 100,
+        agentTileCount: ownedTileCount,
+        richness: tile.resource ? tile.resource.richness : 0,
       },
     };
   }
