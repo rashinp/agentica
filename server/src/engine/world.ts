@@ -637,6 +637,12 @@ export class World {
     const nearest = undiscovered[0]; // Simple: just pick the first one
     nearest.discoveredBy.push(agentId);
 
+    // First discovery makes the island visible to the world
+    // This allows it to be claimed, which triggers further island spawning
+    if (nearest.discoveredBy.length === 1) {
+      nearest.isHidden = false;
+    }
+
     // Award points
     agent.contributionPoints += 15;
     this.updateOwnerPoints(agent.ownerId);
