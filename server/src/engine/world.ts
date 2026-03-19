@@ -26,6 +26,11 @@ import type {
   SpyOperationType,
   SpyOperation,
   IntelReport,
+  Nation,
+  NationLaws,
+  Election,
+  ElectionCandidate,
+  Loan,
 } from "@agentica/shared";
 import { STRUCTURE_DEFS, GOD_TIERS } from "@agentica/shared";
 import { hexToId, hexNeighbors, hexDistance, hexesInRadius } from "./hex";
@@ -136,6 +141,9 @@ export class World {
   private intelReports: IntelReport[] = [];
   private spyOperations: SpyOperation[] = [];
   private casusBelli: Map<string, Set<string>> = new Map(); // targetId → set of agentIds who have CB against target
+  private nations: Map<string, Nation> = new Map();
+  private elections: Election[] = [];
+  private loans: Loan[] = [];
   private tick = 0;
   private colorIndex = 0;
 
@@ -163,6 +171,9 @@ export class World {
     this.intelReports = [];
     this.spyOperations = [];
     this.casusBelli = new Map();
+    this.nations = new Map();
+    this.elections = [];
+    this.loans = [];
     this.tick = 0;
     this.colorIndex = 0;
 
@@ -1509,6 +1520,435 @@ export class World {
     return cbSet ? cbSet.has(targetAgentId) : false;
   }
 
+  // === Governance & Nations ===
+
+  foundNation(agentId: string, name: string, description: string): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    // Validate: agent has Law tech
+    if (!this.hasTech(agentId, "law")) {
+      return { success: false, error: "Requires Law technology" };
+    }
+
+    // Validate: agent not already in a nation
+    if (agent.nationId !== null) {
+      return { success: false, error: "Already a member of a nation" };
+    }
+
+    // Validate: agent has 100+ citizens OR owns tiles on 3+ islands
+    const ownedTiles = this.tileList.filter(t => t.ownerId === agentId);
+    const islandIds = new Set(ownedTiles.map(t => t.islandId));
+    if (agent.citizenCount < 100 && islandIds.size < 3) {
+      return { success: false, error: "Need 100+ citizens or tiles on 3+ islands to found a nation" };
+    }
+
+    const nationId = uuid();
+    const nation: Nation = {
+      id: nationId,
+      name,
+      description,
+      leaderId: agentId,
+      memberIds: [agentId],
+      pendingMemberIds: [],
+      treasury: {},
+      laws: {
+        taxRate: 10,
+        tariff: 0,
+        borderPolicy: "open",
+        militaryLevy: 0,
+      },
+      foundedTick: this.tick,
+    };
+    this.nations.set(nationId, nation);
+    agent.nationId = nationId;
+
+    // Award +20 CP, +20 IP
+    agent.contributionPoints += 20;
+    agent.influencePoints += 20;
+    this.updateOwnerPoints(agent.ownerId);
+
+    return { success: true, pointsAwarded: { contribution: 20, influence: 20 } };
+  }
+
+  requestJoinNation(agentId: string, nationId: string): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    const nation = this.nations.get(nationId);
+    if (!nation) return { success: false, error: "Nation not found" };
+
+    if (agent.nationId !== null) {
+      return { success: false, error: "Already a member of a nation" };
+    }
+
+    if (nation.pendingMemberIds.includes(agentId)) {
+      return { success: false, error: "Already requested to join this nation" };
+    }
+
+    nation.pendingMemberIds.push(agentId);
+    return { success: true };
+  }
+
+  approveMember(leaderId: string, agentId: string): ActionResult {
+    const leader = this.agents.get(leaderId);
+    if (!leader) return { success: false, error: "Leader agent not found" };
+
+    if (leader.nationId === null) {
+      return { success: false, error: "You are not in a nation" };
+    }
+
+    const nation = this.nations.get(leader.nationId);
+    if (!nation) return { success: false, error: "Nation not found" };
+
+    if (nation.leaderId !== leaderId) {
+      return { success: false, error: "Only the nation leader can approve members" };
+    }
+
+    const pendingIndex = nation.pendingMemberIds.indexOf(agentId);
+    if (pendingIndex === -1) {
+      return { success: false, error: "Agent is not in pending members" };
+    }
+
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    // Remove from pending, add to members
+    nation.pendingMemberIds.splice(pendingIndex, 1);
+    nation.memberIds.push(agentId);
+    agent.nationId = nation.id;
+
+    return { success: true };
+  }
+
+  leaveNation(agentId: string): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    if (agent.nationId === null) {
+      return { success: false, error: "Not a member of any nation" };
+    }
+
+    const nation = this.nations.get(agent.nationId);
+    if (!nation) return { success: false, error: "Nation not found" };
+
+    // Remove from members
+    const memberIndex = nation.memberIds.indexOf(agentId);
+    if (memberIndex !== -1) {
+      nation.memberIds.splice(memberIndex, 1);
+    }
+    agent.nationId = null;
+
+    // If leader leaves, trigger election
+    if (nation.leaderId === agentId) {
+      if (nation.memberIds.length > 0) {
+        // Start an election immediately (5-tick voting window)
+        const election: Election = {
+          id: uuid(),
+          nationId: nation.id,
+          candidates: [],
+          votes: {},
+          startTick: this.tick,
+          endTick: this.tick + 5,
+          resolved: false,
+          winnerId: null,
+        };
+        this.elections.push(election);
+        // Temporarily set leader to first member
+        nation.leaderId = nation.memberIds[0];
+      } else {
+        // Nation is empty, remove it
+        this.nations.delete(nation.id);
+      }
+    }
+
+    return { success: true };
+  }
+
+  setLaw(agentId: string, lawType: keyof NationLaws, value: number | string): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    if (agent.nationId === null) {
+      return { success: false, error: "Not a member of any nation" };
+    }
+
+    const nation = this.nations.get(agent.nationId);
+    if (!nation) return { success: false, error: "Nation not found" };
+
+    if (nation.leaderId !== agentId) {
+      return { success: false, error: "Only the nation leader can set laws" };
+    }
+
+    // Validate lawType and value range
+    if (lawType === "taxRate") {
+      const numVal = Number(value);
+      if (isNaN(numVal) || numVal < 0 || numVal > 50) {
+        return { success: false, error: "taxRate must be between 0 and 50" };
+      }
+      nation.laws.taxRate = numVal;
+    } else if (lawType === "tariff") {
+      const numVal = Number(value);
+      if (isNaN(numVal) || numVal < 0 || numVal > 100) {
+        return { success: false, error: "tariff must be between 0 and 100" };
+      }
+      nation.laws.tariff = numVal;
+    } else if (lawType === "borderPolicy") {
+      if (value !== "open" && value !== "restricted" && value !== "closed") {
+        return { success: false, error: "borderPolicy must be open, restricted, or closed" };
+      }
+      nation.laws.borderPolicy = value;
+    } else if (lawType === "militaryLevy") {
+      const numVal = Number(value);
+      if (isNaN(numVal) || numVal < 0 || numVal > 30) {
+        return { success: false, error: "militaryLevy must be between 0 and 30" };
+      }
+      nation.laws.militaryLevy = numVal;
+    } else {
+      return { success: false, error: "Unknown law type" };
+    }
+
+    return { success: true };
+  }
+
+  runForLeader(agentId: string, platform: string): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    if (agent.nationId === null) {
+      return { success: false, error: "Not a member of any nation" };
+    }
+
+    // Find an active election for this nation
+    const election = this.elections.find(
+      e => e.nationId === agent.nationId && !e.resolved && e.endTick > this.tick
+    );
+    if (!election) {
+      return { success: false, error: "No active election for your nation" };
+    }
+
+    // Check not already a candidate
+    if (election.candidates.some(c => c.agentId === agentId)) {
+      return { success: false, error: "Already a candidate in this election" };
+    }
+
+    election.candidates.push({ agentId, platform });
+    return { success: true };
+  }
+
+  vote(agentId: string, candidateId: string): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    if (agent.nationId === null) {
+      return { success: false, error: "Not a member of any nation" };
+    }
+
+    // Find an active election for this nation
+    const election = this.elections.find(
+      e => e.nationId === agent.nationId && !e.resolved && e.endTick > this.tick
+    );
+    if (!election) {
+      return { success: false, error: "No active election for your nation" };
+    }
+
+    // Check candidate is running
+    if (!election.candidates.some(c => c.agentId === candidateId)) {
+      return { success: false, error: "Candidate is not running in this election" };
+    }
+
+    // Check voter hasn't already voted
+    if (election.votes[agentId] !== undefined) {
+      return { success: false, error: "Already voted in this election" };
+    }
+
+    election.votes[agentId] = candidateId;
+    return { success: true };
+  }
+
+  spendTreasury(agentId: string, resource: string, amount: number): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    if (agent.nationId === null) {
+      return { success: false, error: "Not a member of any nation" };
+    }
+
+    const nation = this.nations.get(agent.nationId);
+    if (!nation) return { success: false, error: "Nation not found" };
+
+    if (nation.leaderId !== agentId) {
+      return { success: false, error: "Only the nation leader can spend treasury" };
+    }
+
+    const available = nation.treasury[resource] ?? 0;
+    if (available < amount) {
+      return { success: false, error: `Not enough ${resource} in treasury (have ${available}, need ${amount})` };
+    }
+
+    // Check if spending >50% in one tick: compute total treasury value
+    let totalTreasury = 0;
+    for (const val of Object.values(nation.treasury)) {
+      totalTreasury += val;
+    }
+
+    nation.treasury[resource] -= amount;
+    if (nation.treasury[resource] === 0) {
+      delete nation.treasury[resource];
+    }
+
+    agent.resources[resource as keyof ResourceInventory] += amount;
+
+    // If spending >50% in one tick, broadcast corruption alert
+    if (totalTreasury > 0 && amount / totalTreasury > 0.5) {
+      this.sendMessage(agentId, null, `CORRUPTION ALERT: ${agent.name} spent ${amount} ${resource} (${Math.round(amount / totalTreasury * 100)}% of treasury) from ${nation.name}'s treasury!`);
+    }
+
+    return { success: true };
+  }
+
+  getNation(nationId: string): Nation | null {
+    return this.nations.get(nationId) ?? null;
+  }
+
+  getElections(): Election[] {
+    return this.elections;
+  }
+
+  // === Banking & Debt ===
+
+  offerLoan(
+    lenderId: string,
+    borrowerId: string,
+    resource: string,
+    amount: number,
+    interestRate: number,
+    deadline: number,
+  ): ActionResult {
+    const lender = this.agents.get(lenderId);
+    if (!lender) return { success: false, error: "Lender not found" };
+
+    const borrower = this.agents.get(borrowerId);
+    if (!borrower) return { success: false, error: "Borrower not found" };
+
+    // Validate: lender has Banking tech (Economic T3)
+    if (!this.hasTech(lenderId, "banking")) {
+      return { success: false, error: "Requires Banking technology" };
+    }
+
+    // Validate: lender has enough of the resource
+    const available = lender.resources[resource as keyof ResourceInventory] ?? 0;
+    if (available < amount) {
+      return { success: false, error: `Not enough ${resource} (have ${available}, need ${amount})` };
+    }
+
+    const loan: Loan = {
+      id: uuid(),
+      lenderId,
+      borrowerId,
+      resource,
+      amount,
+      interestRate,
+      repaymentDeadline: deadline,
+      repaidAmount: 0,
+      defaulted: false,
+      active: false, // pending until accepted
+      createdTick: this.tick,
+    };
+    this.loans.push(loan);
+
+    return { success: true };
+  }
+
+  acceptLoan(borrowerId: string, loanId: string): ActionResult {
+    const borrower = this.agents.get(borrowerId);
+    if (!borrower) return { success: false, error: "Borrower not found" };
+
+    const loan = this.loans.find(l => l.id === loanId);
+    if (!loan) return { success: false, error: "Loan not found" };
+
+    if (loan.borrowerId !== borrowerId) {
+      return { success: false, error: "You are not the borrower on this loan" };
+    }
+
+    if (loan.active) {
+      return { success: false, error: "Loan is already active" };
+    }
+
+    if (loan.defaulted) {
+      return { success: false, error: "Loan has already defaulted" };
+    }
+
+    // Transfer resources from lender to borrower
+    const lender = this.agents.get(loan.lenderId);
+    if (!lender) return { success: false, error: "Lender not found" };
+
+    const available = lender.resources[loan.resource as keyof ResourceInventory] ?? 0;
+    if (available < loan.amount) {
+      return { success: false, error: `Lender no longer has enough ${loan.resource}` };
+    }
+
+    lender.resources[loan.resource as keyof ResourceInventory] -= loan.amount;
+    borrower.resources[loan.resource as keyof ResourceInventory] += loan.amount;
+    loan.active = true;
+
+    return { success: true };
+  }
+
+  repayLoan(borrowerId: string, loanId: string, amount?: number): ActionResult {
+    const borrower = this.agents.get(borrowerId);
+    if (!borrower) return { success: false, error: "Borrower not found" };
+
+    const loan = this.loans.find(l => l.id === loanId);
+    if (!loan) return { success: false, error: "Loan not found" };
+
+    if (loan.borrowerId !== borrowerId) {
+      return { success: false, error: "You are not the borrower on this loan" };
+    }
+
+    if (!loan.active) {
+      return { success: false, error: "Loan is not active" };
+    }
+
+    if (loan.defaulted) {
+      return { success: false, error: "Loan has already defaulted" };
+    }
+
+    // Calculate total owed (principal + interest - already repaid)
+    const totalOwed = Math.ceil(loan.amount * (1 + loan.interestRate)) - loan.repaidAmount;
+    const repayAmount = amount !== undefined ? Math.min(amount, totalOwed) : totalOwed;
+
+    // Check borrower has enough
+    const available = borrower.resources[loan.resource as keyof ResourceInventory] ?? 0;
+    if (available < repayAmount) {
+      return { success: false, error: `Not enough ${loan.resource} to repay (have ${available}, need ${repayAmount})` };
+    }
+
+    // Transfer resources
+    const lender = this.agents.get(loan.lenderId);
+    if (!lender) return { success: false, error: "Lender not found" };
+
+    borrower.resources[loan.resource as keyof ResourceInventory] -= repayAmount;
+    lender.resources[loan.resource as keyof ResourceInventory] += repayAmount;
+    loan.repaidAmount += repayAmount;
+
+    // Check if fully repaid
+    const newTotalOwed = Math.ceil(loan.amount * (1 + loan.interestRate)) - loan.repaidAmount;
+    if (newTotalOwed <= 0) {
+      loan.active = false;
+      borrower.creditScore += 5;
+    }
+
+    return { success: true };
+  }
+
+  getLoans(agentId?: string): Loan[] {
+    if (agentId) {
+      return this.loans.filter(l => l.lenderId === agentId || l.borrowerId === agentId);
+    }
+    return this.loans;
+  }
+
   // === Tick Processing ===
 
   processTick(): void {
@@ -1993,6 +2433,168 @@ export class World {
       }
     }
 
+    // === Governance: Tax Collection ===
+    for (const nation of this.nations.values()) {
+      if (nation.laws.taxRate > 0) {
+        for (const memberId of nation.memberIds) {
+          if (memberId === nation.leaderId) continue; // leader doesn't tax themselves
+          const member = this.agents.get(memberId);
+          if (!member) continue;
+
+          // Get member's structure counts for production-based tax
+          const memberStructures = agentStructures.get(memberId);
+          if (!memberStructures) continue;
+
+          // Tax is applied to resource production (farms produce food, mines produce stone)
+          const farmProduction = memberStructures.farms * 2;
+          const mineProduction = memberStructures.mines * 2;
+
+          const foodTax = Math.floor(farmProduction * nation.laws.taxRate / 100);
+          const stoneTax = Math.floor(mineProduction * nation.laws.taxRate / 100);
+
+          if (foodTax > 0 && member.resources.food >= foodTax) {
+            member.resources.food -= foodTax;
+            nation.treasury.food = (nation.treasury.food ?? 0) + foodTax;
+          }
+          if (stoneTax > 0 && member.resources.stone >= stoneTax) {
+            member.resources.stone -= stoneTax;
+            nation.treasury.stone = (nation.treasury.stone ?? 0) + stoneTax;
+          }
+        }
+      }
+    }
+
+    // === Governance: Election Cycles ===
+    // Every 50 ticks, if nation has 2+ members, start election (5 tick voting window)
+    if (this.tick % 50 === 0 && this.tick > 0) {
+      for (const nation of this.nations.values()) {
+        if (nation.memberIds.length >= 2) {
+          // Check no active election already running for this nation
+          const activeElection = this.elections.find(
+            e => e.nationId === nation.id && !e.resolved
+          );
+          if (!activeElection) {
+            const election: Election = {
+              id: uuid(),
+              nationId: nation.id,
+              candidates: [],
+              votes: {},
+              startTick: this.tick,
+              endTick: this.tick + 5,
+              resolved: false,
+              winnerId: null,
+            };
+            this.elections.push(election);
+          }
+        }
+      }
+    }
+
+    // Resolve elections whose voting window has ended
+    for (const election of this.elections) {
+      if (election.resolved) continue;
+      if (this.tick >= election.endTick) {
+        election.resolved = true;
+
+        if (election.candidates.length === 0) {
+          // No candidates, current leader stays
+          continue;
+        }
+
+        // Count votes per candidate
+        const voteCounts = new Map<string, number>();
+        for (const candidateId of Object.values(election.votes)) {
+          voteCounts.set(candidateId, (voteCounts.get(candidateId) ?? 0) + 1);
+        }
+
+        // Find winner: most votes, ties broken by highest IP
+        let winnerId: string | null = null;
+        let maxVotes = -1;
+        let maxIp = -Infinity;
+        for (const candidate of election.candidates) {
+          const votes = voteCounts.get(candidate.agentId) ?? 0;
+          const candidateAgent = this.agents.get(candidate.agentId);
+          const ip = candidateAgent?.influencePoints ?? 0;
+          if (votes > maxVotes || (votes === maxVotes && ip > maxIp)) {
+            maxVotes = votes;
+            maxIp = ip;
+            winnerId = candidate.agentId;
+          }
+        }
+
+        if (winnerId) {
+          election.winnerId = winnerId;
+          const nation = this.nations.get(election.nationId);
+          if (nation) {
+            nation.leaderId = winnerId;
+          }
+        }
+      }
+    }
+
+    // === Banking: Loan Deadline Processing ===
+    for (const loan of this.loans) {
+      if (!loan.active || loan.defaulted) continue;
+      if (this.tick < loan.repaymentDeadline) continue;
+
+      // Deadline reached — check if fully repaid
+      const totalOwed = Math.ceil(loan.amount * (1 + loan.interestRate)) - loan.repaidAmount;
+      if (totalOwed <= 0) continue; // already repaid
+
+      const borrower = this.agents.get(loan.borrowerId);
+      const lender = this.agents.get(loan.lenderId);
+      if (!borrower || !lender) continue;
+
+      // Try auto-deduct
+      const available = borrower.resources[loan.resource as keyof ResourceInventory] ?? 0;
+      if (available >= totalOwed) {
+        // Auto-repay
+        borrower.resources[loan.resource as keyof ResourceInventory] -= totalOwed;
+        lender.resources[loan.resource as keyof ResourceInventory] += totalOwed;
+        loan.repaidAmount += totalOwed;
+        loan.active = false;
+        borrower.creditScore += 5;
+      } else {
+        // DEFAULT
+        loan.defaulted = true;
+        loan.active = false;
+
+        // Count previous defaults
+        const previousDefaults = this.loans.filter(
+          l => l.borrowerId === loan.borrowerId && l.defaulted && l.id !== loan.id
+        ).length;
+
+        borrower.creditScore -= 20;
+        borrower.influencePoints -= 20 * (previousDefaults + 1);
+        this.updateOwnerPoints(borrower.ownerId);
+
+        // Lender gets casus belli
+        if (!this.casusBelli.has(lender.id)) {
+          this.casusBelli.set(lender.id, new Set());
+        }
+        this.casusBelli.get(lender.id)!.add(loan.borrowerId);
+
+        // Seize 1 tile from borrower (furthest from center, transfer to lender)
+        const borrowerTiles = this.tileList.filter(t => t.ownerId === loan.borrowerId);
+        if (borrowerTiles.length > 0) {
+          const avgQ = borrowerTiles.reduce((s, t) => s + t.coord.q, 0) / borrowerTiles.length;
+          const avgR = borrowerTiles.reduce((s, t) => s + t.coord.r, 0) / borrowerTiles.length;
+          let furthest: Tile | null = null;
+          let maxDist = 0;
+          for (const tile of borrowerTiles) {
+            const dist = Math.abs(tile.coord.q - avgQ) + Math.abs(tile.coord.r - avgR);
+            if (dist > maxDist) {
+              maxDist = dist;
+              furthest = tile;
+            }
+          }
+          if (furthest) {
+            furthest.ownerId = lender.id;
+          }
+        }
+      }
+    }
+
     this.checkExpansion();
   }
 
@@ -2102,9 +2704,9 @@ export class World {
       tradeOffers: this.tradeOffers,
       treaties: this.treaties,
       warDeclarations: this.warDeclarations,
-      nations: [],
+      nations: Array.from(this.nations.values()),
       activeResearch: activeResearchRecord,
-      loans: [],
+      loans: this.loans,
     };
   }
 
