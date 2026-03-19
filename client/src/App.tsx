@@ -34,11 +34,19 @@ export default function App() {
 
   return (
     <div style={{ width: "100vw", height: "100vh" }}>
-      <Canvas shadows camera={{ position: [0, 20, 20], fov: 50 }} style={{ background: "#0f172a" }}>
+      <Canvas shadows camera={{ position: [12, 25, 35], fov: 50 }} style={{ background: "#87CEEB" }}>
         <Sky />
         <Island worldState={worldState} onSelectTile={setSelectedTile} />
         <MockDevelopedIsland />
-        <OrbitControls target={[0, 0, 0]} minDistance={5} maxDistance={50} maxPolarAngle={Math.PI / 2.2} />
+        <OrbitControls
+          target={[12, -2, 0]}
+          enablePan={true}
+          panSpeed={1.5}
+          minDistance={3}
+          maxDistance={80}
+          maxPolarAngle={Math.PI / 2.1}
+          screenSpacePanning={true}
+        />
       </Canvas>
       <HUD worldState={worldState} connected={connected} />
       <TileInfo tile={selectedTile} worldState={worldState} />
