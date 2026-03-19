@@ -3,6 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { useWorld } from "./hooks/useWorld";
 import { Island } from "./scene/Island";
+import { MockDevelopedIsland } from "./scene/MockDevelopedIsland";
 import { Sky } from "./scene/Sky";
 import { HUD } from "./ui/HUD";
 import { TileInfo } from "./ui/TileInfo";
@@ -36,6 +37,7 @@ export default function App() {
       <Canvas shadows camera={{ position: [0, 20, 20], fov: 50 }} style={{ background: "#0f172a" }}>
         <Sky />
         <Island worldState={worldState} onSelectTile={setSelectedTile} />
+        <MockDevelopedIsland />
         <OrbitControls target={[0, 0, 0]} minDistance={5} maxDistance={50} maxPolarAngle={Math.PI / 2.2} />
       </Canvas>
       <HUD worldState={worldState} connected={connected} />
