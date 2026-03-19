@@ -1,7 +1,10 @@
 import { useMemo } from "react";
-import type { WorldState, Tile } from "@agentica/shared";
+import type { WorldState, Tile, Island as IslandType } from "@agentica/shared";
 import { HexTile } from "./HexTile";
 import { Structure } from "./Structure";
+
+const HEX_SIZE = 1;
+const ISLAND_BASE_Y = -2.2;
 
 interface IslandProps {
   worldState: WorldState;
@@ -35,17 +38,64 @@ function computeEdgeTiles(tiles: Tile[]): Set<string> {
   return edgeSet;
 }
 
+/** Renders a dark semi-transparent hex silhouette for tiles on hidden islands */
+function FogTile({ tile }: { tile: Tile }) {
+  const x = HEX_SIZE * (Math.sqrt(3) * tile.coord.q + (Math.sqrt(3) / 2) * tile.coord.r);
+  const z = HEX_SIZE * (3 / 2) * tile.coord.r;
+  const height = tile.elevation * 0.4;
+
+  return (
+    <group position={[x, ISLAND_BASE_Y, z]}>
+      <mesh position={[0, height / 2, 0]}>
+        <cylinderGeometry args={[HEX_SIZE * 0.95, HEX_SIZE * 0.95, height, 6]} />
+        <meshStandardMaterial
+          color="#1a1a2e"
+          transparent
+          opacity={0.3}
+          roughness={1}
+          flatShading
+        />
+      </mesh>
+    </group>
+  );
+}
+
 export function Island({ worldState, onSelectTile }: IslandProps) {
   const agentColors = new Map(worldState.agents.map((a) => [a.id, a.color]));
+
+  // Build island lookup: islandId → Island
+  const islandMap = useMemo(() => {
+    const map = new Map<string, IslandType>();
+    for (const island of worldState.islands || []) {
+      map.set(island.id, island);
+    }
+    return map;
+  }, [worldState.islands]);
 
   const edgeTiles = useMemo(
     () => computeEdgeTiles(worldState.tiles),
     [worldState.tiles]
   );
 
+  // Separate tiles into visible (non-hidden islands) and fog (hidden islands)
+  const { visibleTiles, fogTiles } = useMemo(() => {
+    const visible: Tile[] = [];
+    const fog: Tile[] = [];
+    for (const tile of worldState.tiles) {
+      const island = islandMap.get(tile.islandId);
+      if (island && island.isHidden) {
+        fog.push(tile);
+      } else {
+        visible.push(tile);
+      }
+    }
+    return { visibleTiles: visible, fogTiles: fog };
+  }, [worldState.tiles, islandMap]);
+
   return (
     <group>
-      {worldState.tiles.map((tile) => (
+      {/* Render visible tiles normally */}
+      {visibleTiles.map((tile) => (
         <group key={tile.id}>
           <HexTile
             tile={tile}
@@ -63,6 +113,11 @@ export function Island({ worldState, onSelectTile }: IslandProps) {
             />
           )}
         </group>
+      ))}
+
+      {/* Render fog tiles as dark silhouettes for hidden islands */}
+      {fogTiles.map((tile) => (
+        <FogTile key={tile.id} tile={tile} />
       ))}
     </group>
   );
