@@ -302,15 +302,28 @@ export class World {
     }
 
     // Check adjacency requirement: first claim has no adjacency requirement
+    // Also: first claim on a NEW island is free (colonization) if agent has explored it
     const ownedTiles = this.tileList.filter((t) => t.ownerId === agentId);
     if (ownedTiles.length > 0) {
-      const neighbors = hexNeighbors(coord);
-      const isAdjacent = neighbors.some((n) => {
-        const neighborTile = this.getTile(n);
-        return neighborTile && neighborTile.ownerId === agentId;
-      });
-      if (!isAdjacent) {
-        return { success: false, error: "Tile must be adjacent to your territory" };
+      const tileIsland = this.islands.find(i => i.id === tile.islandId);
+      const agentHasTilesOnThisIsland = ownedTiles.some(t => t.islandId === tile.islandId);
+
+      if (agentHasTilesOnThisIsland) {
+        // Same island: must be adjacent to existing territory
+        const neighbors = hexNeighbors(coord);
+        const isAdjacent = neighbors.some((n) => {
+          const neighborTile = this.getTile(n);
+          return neighborTile && neighborTile.ownerId === agentId;
+        });
+        if (!isAdjacent) {
+          return { success: false, error: "Tile must be adjacent to your territory" };
+        }
+      } else {
+        // Different island: agent must have discovered it (or it's visible)
+        if (tileIsland && tileIsland.isHidden && !tileIsland.discoveredBy.includes(agentId)) {
+          return { success: false, error: "You haven't discovered this island yet. Build a port and explore." };
+        }
+        // First claim on a new island is allowed (colonization) — no adjacency needed
       }
     }
 
@@ -610,8 +623,11 @@ export class World {
   }
 
   checkExpansion(): void {
-    // Check ALL visible islands — if any hit 70% claimed, spawn a new one
-    // Allow multiple hidden islands to exist (one per saturated visible island)
+    // Expansion threshold scales with agent count — more agents = earlier expansion
+    // Base: 50% with 1-5 agents, drops to 30% with 15+ agents
+    const agentCount = this.agents.size;
+    const threshold = Math.max(0.3, 0.5 - (agentCount - 5) * 0.02);
+
     let saturatedCount = 0;
     let hiddenCount = 0;
 
@@ -625,15 +641,16 @@ export class World {
       const claimable = islandTiles.filter(t => t.terrain !== "water");
       const claimed = claimable.filter(t => t.ownerId !== null);
 
-      if (claimable.length > 0 && claimed.length / claimable.length >= 0.7) {
+      if (claimable.length > 0 && claimed.length / claimable.length >= threshold) {
         saturatedCount++;
       }
     }
 
     // Spawn new islands until we have at least 1 hidden island per saturated visible island
     while (hiddenCount < saturatedCount) {
-      this.spawnIsland();
+      const newIsland = this.spawnIsland();
       hiddenCount++;
+      console.log(`New island ${newIsland.order} spawned (threshold: ${(threshold * 100).toFixed(0)}%, agents: ${agentCount})`);
     }
   }
 
@@ -644,7 +661,11 @@ export class World {
     const tile = this.getTile(portCoord);
     if (!tile) return { success: false, error: "Tile not found" };
     if (tile.ownerId !== agentId) return { success: false, error: "You don't own this tile" };
-    if (tile.structure !== "port") return { success: false, error: "Tile does not have a port" };
+
+    // Port gives cheaper exploration. Without port, any owned tile works but costs more.
+    const hasPort = tile.structure === "port";
+    const foodCost = hasPort ? 5 : 15;
+    const woodCost = hasPort ? 3 : 10;
 
     // Find nearest hidden island not yet discovered by this agent
     const undiscovered = this.islands.filter(
@@ -654,13 +675,13 @@ export class World {
       return { success: false, error: "No undiscovered islands to explore" };
     }
 
-    // Check resources (10 food, 5 wood)
-    if (agent.resources.food < 10) return { success: false, error: "Not enough food (need 10)" };
-    if (agent.resources.wood < 5) return { success: false, error: "Not enough wood (need 5)" };
+    // Check resources
+    if (agent.resources.food < foodCost) return { success: false, error: `Not enough food (need ${foodCost})` };
+    if (agent.resources.wood < woodCost) return { success: false, error: `Not enough wood (need ${woodCost})` };
 
     // Deduct costs
-    agent.resources.food -= 10;
-    agent.resources.wood -= 5;
+    agent.resources.food -= foodCost;
+    agent.resources.wood -= woodCost;
 
     // Reveal nearest island
     const nearest = undiscovered[0]; // Simple: just pick the first one

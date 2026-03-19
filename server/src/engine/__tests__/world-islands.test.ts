@@ -123,9 +123,9 @@ describe("Multi-Island World", () => {
     world.build(agent.id, tile!.coord, "port");
 
     world.explore(agent.id, tile!.coord);
-    // Cost: 10 food, 5 wood (minus what port cost to build)
-    expect(agent.resources.food).toBe(90); // 100 - 10
-    expect(agent.resources.wood).toBe(80); // 100 - 15 (port) - 5 (explore)
+    // With port: cost is 5 food, 3 wood (port discount)
+    expect(agent.resources.food).toBe(95); // 100 - 5
+    expect(agent.resources.wood).toBe(82); // 100 - 15 (port build) - 3 (explore)
   });
 
   it("explore awards contribution points", () => {
