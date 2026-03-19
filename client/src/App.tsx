@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { MapControls } from "@react-three/drei";
+import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { EffectComposer, Bloom, Vignette, N8AO } from "@react-three/postprocessing";
 import { useWorld } from "./hooks/useWorld";
 import { Island } from "./scene/Island";
@@ -32,10 +33,42 @@ const TAB_CONFIG: { id: InfoTab; label: string; color: string }[] = [
   { id: "banking", label: "Banking", color: "#fbbf24" },
 ];
 
+type CameraPreset = "overview" | "closeup" | "top" | "island1" | "island2";
+
 export default function App() {
   const { worldState, connected } = useWorld();
   const [selectedTile, setSelectedTile] = useState<Tile | null>(null);
   const [activeTab, setActiveTab] = useState<InfoTab | null>(null);
+  const controlsRef = useRef<OrbitControlsImpl>(null);
+
+  const setCameraPreset = useCallback((preset: CameraPreset) => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+
+    switch (preset) {
+      case "overview":
+        controls.object.position.set(12, 30, 40);
+        controls.target.set(5, -2, 0);
+        break;
+      case "closeup":
+        controls.object.position.set(0, 8, 10);
+        controls.target.set(0, -2, 0);
+        break;
+      case "top":
+        controls.object.position.set(5, 40, 1);
+        controls.target.set(5, -2, 0);
+        break;
+      case "island1":
+        controls.object.position.set(0, 15, 18);
+        controls.target.set(0, -2, 0);
+        break;
+      case "island2":
+        controls.object.position.set(25, 15, 18);
+        controls.target.set(25, -2, 0);
+        break;
+    }
+    controls.update();
+  }, []);
 
   const handleSpawnResource = (q: number, r: number, type: ResourceType, richness: number) => {
     console.log("God spawn:", { q, r, type, richness });
@@ -59,13 +92,19 @@ export default function App() {
         <SceneLighting />
         <Island worldState={worldState} onSelectTile={setSelectedTile} />
         <MockDevelopedIsland />
-        <OrbitControls
-          target={[12, -2, 0]}
-          enablePan={true}
-          panSpeed={1.5}
+        {/* MapControls: left-click drag = pan, right-click drag = rotate, scroll = zoom */}
+        <MapControls
+          ref={controlsRef}
+          target={[5, -2, 0]}
+          enableDamping={true}
+          dampingFactor={0.15}
+          panSpeed={2.0}
+          rotateSpeed={0.8}
+          zoomSpeed={1.5}
           minDistance={3}
-          maxDistance={80}
+          maxDistance={100}
           maxPolarAngle={Math.PI / 2.1}
+          minPolarAngle={0.1}
           screenSpacePanning={true}
         />
         <EffectComposer>
@@ -92,6 +131,40 @@ export default function App() {
           <Vignette offset={0.3} darkness={0.4} />
         </EffectComposer>
       </Canvas>
+      {/* Camera preset buttons */}
+      <div style={{
+        position: "absolute", top: 16, left: "50%", transform: "translateX(-50%)",
+        display: "flex", gap: 4, fontFamily: "monospace", fontSize: 10, zIndex: 10,
+      }}>
+        {([
+          ["overview", "Overview"],
+          ["closeup", "Close Up"],
+          ["top", "Top Down"],
+          ["island1", "Island 1"],
+          ["island2", "Island 2"],
+        ] as [CameraPreset, string][]).map(([id, label]) => (
+          <button
+            key={id}
+            onClick={() => setCameraPreset(id)}
+            style={{
+              background: "rgba(0,0,0,0.6)", color: "#e2e8f0",
+              border: "1px solid rgba(255,255,255,0.15)", borderRadius: 4,
+              padding: "4px 10px", cursor: "pointer", fontFamily: "monospace", fontSize: 10,
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Controls help */}
+      <div style={{
+        position: "absolute", bottom: 50, left: 16, color: "#64748b",
+        fontFamily: "monospace", fontSize: 9, lineHeight: 1.6,
+      }}>
+        Left drag: Pan | Right drag: Rotate | Scroll: Zoom
+      </div>
+
       <HUD worldState={worldState} connected={connected} />
       <TileInfo tile={selectedTile} worldState={worldState} />
       <GodPanel godTier={0} onSpawnResource={handleSpawnResource} />
