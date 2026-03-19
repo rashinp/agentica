@@ -13,7 +13,10 @@ import {
 const HEX_SIZE = 1;
 const HEX_HEIGHT_UNIT = 0.4;
 
-// Seeded random for per-tile colour variation
+// The island base sits at this Y so the underside dips into the ocean (ocean is at Y=-3)
+const ISLAND_BASE_Y = -2.2;
+
+// Seeded random for per-tile variation
 function seededRandom(q: number, r: number, index: number): number {
   const seed = q * 73856093 + r * 19349663 + index * 83492791;
   const x = Math.sin(seed) * 43758.5453;
@@ -43,6 +46,23 @@ function terrainColor(terrain: string, q: number, r: number): string {
   }
 }
 
+function terrainSideColor(terrain: string, q: number, r: number): string {
+  switch (terrain) {
+    case "grass":
+      return `rgb(55, ${120 + Math.floor(seededRandom(q, r, 9010) * 20)}, 60)`;
+    case "forest":
+      return `rgb(16, ${70 + Math.floor(seededRandom(q, r, 9011) * 15)}, 35)`;
+    case "rock": {
+      const base = 80 + Math.floor(seededRandom(q, r, 9012) * 20);
+      return `rgb(${base}, ${base - 5}, ${base - 10})`;
+    }
+    case "water":
+      return "#2563eb";
+    default:
+      return "#666666";
+  }
+}
+
 export function hexToWorld(q: number, r: number): [number, number, number] {
   const x = HEX_SIZE * (Math.sqrt(3) * q + (Math.sqrt(3) / 2) * r);
   const z = HEX_SIZE * (3 / 2) * r;
@@ -53,20 +73,44 @@ interface HexTileProps {
   tile: Tile;
   ownerColor: string | null;
   onSelect: (tile: Tile) => void;
+  isEdge: boolean; // whether this tile is at the island edge
 }
 
-export function HexTile({ tile, ownerColor, onSelect }: HexTileProps) {
+export function HexTile({ tile, ownerColor, onSelect, isEdge }: HexTileProps) {
   const meshRef = useRef<Mesh>(null);
   const [hovered, setHovered] = useState(false);
   const [wx, , wz] = hexToWorld(tile.coord.q, tile.coord.r);
-  const height = tile.elevation * HEX_HEIGHT_UNIT;
+
+  const { q, r } = tile.coord;
+
+  // Organic variation per tile
+  const tileVariation = useMemo(() => {
+    const rotation = (seededRandom(q, r, 5000) - 0.5) * 0.05; // slight Y rotation (±0.025 rad ≈ ±1.4°)
+    const sizeVariation = 0.97 + seededRandom(q, r, 5001) * 0.06; // 0.97-1.03
+    const edgeDropoff = isEdge ? (seededRandom(q, r, 5002) * 0.3 + 0.1) : 0; // edge tiles slope down
+    return { rotation, sizeVariation, edgeDropoff };
+  }, [q, r, isEdge]);
+
+  // Height: edge tiles are lower, giving natural slope to shore
+  const rawHeight = tile.elevation * HEX_HEIGHT_UNIT;
+  const height = Math.max(0.15, rawHeight - tileVariation.edgeDropoff);
+
+  // Hex size — slightly bigger so tiles overlap/touch (no gaps)
+  const hexRadius = HEX_SIZE * tileVariation.sizeVariation;
+  // Slightly smaller top for a natural rounded-edge feel
+  const topRadius = hexRadius * 0.97;
+  const bottomRadius = hexRadius;
 
   const baseColor = useMemo(
-    () => terrainColor(tile.terrain, tile.coord.q, tile.coord.r),
-    [tile.terrain, tile.coord.q, tile.coord.r],
+    () => terrainColor(tile.terrain, q, r),
+    [tile.terrain, q, r],
+  );
+  const sideColor = useMemo(
+    () => terrainSideColor(tile.terrain, q, r),
+    [tile.terrain, q, r],
   );
   const color = hovered ? "#fbbf24" : ownerColor ?? baseColor;
-  const surfaceY = height; // top of the hex
+  const surfaceY = height; // top of hex relative to group
 
   const isWater = tile.terrain === "water";
 
@@ -77,7 +121,10 @@ export function HexTile({ tile, ownerColor, onSelect }: HexTileProps) {
   };
 
   return (
-    <group position={[wx, 0, wz]}>
+    <group
+      position={[wx, ISLAND_BASE_Y, wz]}
+      rotation={[0, tileVariation.rotation, 0]}
+    >
       {/* ---- Main hex tile ---- */}
       {isWater ? (
         <>
@@ -86,51 +133,45 @@ export function HexTile({ tile, ownerColor, onSelect }: HexTileProps) {
             height={height}
             color={ownerColor ?? baseColor}
             hovered={hovered}
+            hexRadius={hexRadius}
           />
-          {/* Invisible hit target for water (water mesh animates so we need a stable target) */}
+          {/* Invisible hit target for water */}
           <mesh position={[0, height / 2, 0]} {...pointerHandlers}>
-            <cylinderGeometry
-              args={[HEX_SIZE * 0.95, HEX_SIZE * 0.95, height, 6]}
-            />
+            <cylinderGeometry args={[hexRadius, hexRadius, height, 6]} />
             <meshBasicMaterial transparent opacity={0} depthWrite={false} />
           </mesh>
         </>
       ) : (
-        <mesh
-          ref={meshRef}
-          position={[0, height / 2, 0]}
-          castShadow
-          receiveShadow
-          {...pointerHandlers}
-        >
-          <cylinderGeometry
-            args={[HEX_SIZE * 0.95, HEX_SIZE * 0.95, height, 6]}
-          />
-          <meshStandardMaterial color={color} roughness={0.8} flatShading />
-        </mesh>
+        <group>
+          {/* Top surface — terrain colored */}
+          <mesh
+            ref={meshRef}
+            position={[0, height / 2, 0]}
+            castShadow
+            receiveShadow
+            {...pointerHandlers}
+          >
+            <cylinderGeometry args={[topRadius, bottomRadius, height, 6]} />
+            <meshStandardMaterial color={color} roughness={0.8} flatShading />
+          </mesh>
+
+          {/* Cliff/side extension — darker, extends down to blend with underside */}
+          <mesh position={[0, -0.15, 0]} castShadow>
+            <cylinderGeometry args={[bottomRadius * 0.98, bottomRadius * 0.92, 0.3, 6]} />
+            <meshStandardMaterial color={sideColor} roughness={0.95} flatShading />
+          </mesh>
+        </group>
       )}
 
       {/* ---- Terrain decorations ---- */}
       {tile.terrain === "grass" && (
-        <GrassDecoration
-          q={tile.coord.q}
-          r={tile.coord.r}
-          surfaceY={surfaceY}
-        />
+        <GrassDecoration q={q} r={r} surfaceY={surfaceY} />
       )}
       {tile.terrain === "forest" && (
-        <ForestDecoration
-          q={tile.coord.q}
-          r={tile.coord.r}
-          surfaceY={surfaceY}
-        />
+        <ForestDecoration q={q} r={r} surfaceY={surfaceY} />
       )}
       {tile.terrain === "rock" && (
-        <RockDecoration
-          q={tile.coord.q}
-          r={tile.coord.r}
-          surfaceY={surfaceY}
-        />
+        <RockDecoration q={q} r={r} surfaceY={surfaceY} />
       )}
 
       {/* ---- Resource indicator ---- */}
@@ -138,8 +179,8 @@ export function HexTile({ tile, ownerColor, onSelect }: HexTileProps) {
         <ResourceIndicator type={tile.resource.type} surfaceY={surfaceY} />
       )}
 
-      {/* ---- Island underside ---- */}
-      <IslandUnderside elevation={tile.elevation} />
+      {/* ---- Island underside — extends into the ocean ---- */}
+      <IslandUnderside elevation={tile.elevation} isEdge={isEdge} hexRadius={bottomRadius} />
     </group>
   );
 }

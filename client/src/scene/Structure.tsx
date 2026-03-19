@@ -2,6 +2,7 @@ import type { StructureType } from "@agentica/shared";
 import { hexToWorld } from "./HexTile";
 
 const HEX_HEIGHT_UNIT = 0.4;
+const ISLAND_BASE_Y = -2.2;
 
 interface StructureProps {
   type: StructureType;
@@ -13,7 +14,7 @@ interface StructureProps {
 
 export function Structure({ type, q, r, elevation, color }: StructureProps) {
   const [wx, , wz] = hexToWorld(q, r);
-  const baseY = elevation * HEX_HEIGHT_UNIT;
+  const baseY = ISLAND_BASE_Y + elevation * HEX_HEIGHT_UNIT;
 
   switch (type) {
     case "hut":

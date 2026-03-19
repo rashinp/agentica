@@ -235,22 +235,23 @@ interface WaterTileProps {
   height: number;
   color: string;
   hovered: boolean;
+  hexRadius?: number;
 }
 
-export function WaterTile({ surfaceY, height, color, hovered }: WaterTileProps) {
+export function WaterTile({ surfaceY, height, color, hovered, hexRadius = 0.95 }: WaterTileProps) {
   const meshRef = useRef<Mesh>(null);
-  const baseY = surfaceY - 0.15; // sunken
+  const baseY = surfaceY - 0.1; // slightly sunken
 
   useFrame(({ clock }) => {
     if (meshRef.current) {
       meshRef.current.position.y =
-        baseY + Math.sin(clock.getElapsedTime() * 1.5) * 0.03;
+        baseY + Math.sin(clock.getElapsedTime() * 1.5) * 0.02;
     }
   });
 
   return (
     <mesh ref={meshRef} position={[0, baseY, 0]} castShadow receiveShadow>
-      <cylinderGeometry args={[0.95, 0.95, height, 6]} />
+      <cylinderGeometry args={[hexRadius * 0.97, hexRadius, height, 6]} />
       <meshStandardMaterial
         color={hovered ? "#fbbf24" : color}
         transparent
@@ -356,19 +357,39 @@ function OreChunk({ surfaceY }: { surfaceY: number }) {
 
 interface IslandUndersideProps {
   elevation: number;
+  isEdge?: boolean;
+  hexRadius?: number;
 }
 
-export function IslandUnderside({ elevation }: IslandUndersideProps) {
-  const coneHeight = 0.3 + elevation * 0.15;
+export function IslandUnderside({ elevation, isEdge = false, hexRadius = 1 }: IslandUndersideProps) {
+  // Underside extends from below the tile down toward the ocean
+  // Edge tiles have shorter, more tapered undersides (natural cliff edge)
+  // Inner tiles have deeper undersides for a solid floating mass
+  const baseDepth = isEdge ? 0.4 : 0.8;
+  const coneHeight = baseDepth + elevation * 0.2;
+  const topRadius = hexRadius * (isEdge ? 0.85 : 0.9);
+  const bottomRadius = isEdge ? 0.05 : 0.2; // edge tiles taper to a point
 
   return (
-    <mesh position={[0, -coneHeight / 2, 0]} castShadow>
-      <coneGeometry args={[0.7, coneHeight, 6]} />
-      <meshStandardMaterial
-        color="#4a3728"
-        roughness={1}
-        flatShading
-      />
-    </mesh>
+    <group>
+      {/* Main cliff body */}
+      <mesh position={[0, -coneHeight / 2 - 0.15, 0]} castShadow>
+        <cylinderGeometry args={[bottomRadius, topRadius, coneHeight, 6]} />
+        <meshStandardMaterial
+          color="#3d2b1a"
+          roughness={1}
+          flatShading
+        />
+      </mesh>
+      {/* Dirt/rock layer transition just below the surface */}
+      <mesh position={[0, -0.2, 0]}>
+        <cylinderGeometry args={[hexRadius * 0.92, hexRadius * 0.95, 0.1, 6]} />
+        <meshStandardMaterial
+          color="#5c4033"
+          roughness={0.95}
+          flatShading
+        />
+      </mesh>
+    </group>
   );
 }
