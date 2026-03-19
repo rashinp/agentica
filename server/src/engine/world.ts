@@ -17,6 +17,9 @@ import type {
   TroopInfo,
   TradeOffer,
   PriceHistory,
+  Treaty,
+  TreatyProposal,
+  TreatyType,
 } from "@agentica/shared";
 import { STRUCTURE_DEFS, GOD_TIERS } from "@agentica/shared";
 import { hexToId, hexNeighbors, hexDistance, hexesInRadius } from "./hex";
@@ -50,6 +53,9 @@ export class World {
   private warDeclarations: WarDeclaration[] = [];
   private tradeOffers: TradeOffer[] = [];
   private priceHistory: PriceHistory[] = [];
+  private treaties: Treaty[] = [];
+  private treatyProposals: TreatyProposal[] = [];
+  private treatyBreaks: Map<string, number> = new Map();
   private tick = 0;
   private colorIndex = 0;
 
@@ -69,6 +75,9 @@ export class World {
     this.warDeclarations = [];
     this.tradeOffers = [];
     this.priceHistory = [];
+    this.treaties = [];
+    this.treatyProposals = [];
+    this.treatyBreaks = new Map();
     this.tick = 0;
     this.colorIndex = 0;
 
@@ -568,6 +577,19 @@ export class World {
 
     if (agentId === targetAgentId) return { success: false, error: "Cannot declare war on yourself" };
 
+    // Check for active treaties (NAP or alliance) that prevent war
+    const blockingTreaty = this.treaties.find(
+      t =>
+        t.active &&
+        (t.startTick + t.duration > this.tick) &&
+        (t.type === "non_aggression" || t.type === "alliance") &&
+        ((t.agentAId === agentId && t.agentBId === targetAgentId) ||
+         (t.agentAId === targetAgentId && t.agentBId === agentId))
+    );
+    if (blockingTreaty) {
+      return { success: false, error: "Cannot declare war: active treaty exists. Break the treaty first." };
+    }
+
     // Check for existing active war declaration
     const existingWar = this.warDeclarations.find(
       w => w.attackerId === agentId && w.defenderId === targetAgentId
@@ -837,6 +859,141 @@ export class World {
     };
   }
 
+  // === Diplomacy ===
+
+  proposeTreaty(
+    fromAgentId: string,
+    toAgentId: string,
+    type: TreatyType,
+    duration: number,
+  ): ActionResult {
+    const fromAgent = this.agents.get(fromAgentId);
+    if (!fromAgent) return { success: false, error: "Agent not found" };
+
+    const toAgent = this.agents.get(toAgentId);
+    if (!toAgent) return { success: false, error: "Recipient agent not found" };
+
+    if (fromAgentId === toAgentId) {
+      return { success: false, error: "Cannot propose a treaty to yourself" };
+    }
+
+    // Check for duplicate pending proposal of same type between same agents
+    const duplicate = this.treatyProposals.find(
+      p =>
+        p.type === type &&
+        ((p.fromAgentId === fromAgentId && p.toAgentId === toAgentId) ||
+         (p.fromAgentId === toAgentId && p.toAgentId === fromAgentId))
+    );
+    if (duplicate) {
+      return { success: false, error: "Duplicate pending proposal of this type already exists" };
+    }
+
+    const proposal: TreatyProposal = {
+      id: uuid(),
+      type,
+      fromAgentId,
+      toAgentId,
+      duration,
+      proposedTick: this.tick,
+    };
+    this.treatyProposals.push(proposal);
+
+    return { success: true };
+  }
+
+  getTreatyProposals(agentId: string): TreatyProposal[] {
+    return this.treatyProposals.filter(p => p.toAgentId === agentId);
+  }
+
+  respondTreaty(agentId: string, proposalId: string, accept: boolean): ActionResult {
+    const proposalIndex = this.treatyProposals.findIndex(p => p.id === proposalId);
+    if (proposalIndex === -1) {
+      return { success: false, error: "Proposal not found" };
+    }
+
+    const proposal = this.treatyProposals[proposalIndex];
+
+    if (proposal.toAgentId !== agentId) {
+      return { success: false, error: "Only the recipient can respond to this proposal" };
+    }
+
+    if (accept) {
+      // Create active treaty
+      const treaty: Treaty = {
+        id: uuid(),
+        type: proposal.type,
+        agentAId: proposal.fromAgentId,
+        agentBId: proposal.toAgentId,
+        startTick: this.tick,
+        duration: proposal.duration,
+        active: true,
+      };
+      this.treaties.push(treaty);
+
+      // Award +10 IP to both agents
+      const fromAgent = this.agents.get(proposal.fromAgentId);
+      const toAgent = this.agents.get(proposal.toAgentId);
+      if (fromAgent) {
+        fromAgent.influencePoints += 10;
+        this.updateOwnerPoints(fromAgent.ownerId);
+      }
+      if (toAgent) {
+        toAgent.influencePoints += 10;
+        this.updateOwnerPoints(toAgent.ownerId);
+      }
+    }
+
+    // Remove proposal (whether accepted or rejected)
+    this.treatyProposals.splice(proposalIndex, 1);
+
+    return { success: true };
+  }
+
+  breakTreaty(agentId: string, treatyId: string): ActionResult {
+    const treaty = this.treaties.find(t => t.id === treatyId);
+    if (!treaty) {
+      return { success: false, error: "Treaty not found" };
+    }
+
+    // Validate agent is party to the treaty
+    if (treaty.agentAId !== agentId && treaty.agentBId !== agentId) {
+      return { success: false, error: "You are not a party to this treaty" };
+    }
+
+    if (!treaty.active) {
+      return { success: false, error: "Treaty is already inactive" };
+    }
+
+    // Deactivate treaty
+    treaty.active = false;
+
+    // Apply IP penalty based on type
+    const penalties: Record<TreatyType, number> = {
+      non_aggression: -30,
+      trade_agreement: -20,
+      alliance: -50,
+      peace: -40,
+    };
+
+    const agent = this.agents.get(agentId);
+    if (agent) {
+      agent.influencePoints += penalties[treaty.type];
+      this.updateOwnerPoints(agent.ownerId);
+    }
+
+    // Increment treatyBreaks counter
+    const currentBreaks = this.treatyBreaks.get(agentId) ?? 0;
+    this.treatyBreaks.set(agentId, currentBreaks + 1);
+
+    return { success: true };
+  }
+
+  getActiveTreaties(): Treaty[] {
+    return this.treaties.filter(
+      t => t.active && (t.startTick + t.duration > this.tick)
+    );
+  }
+
   // === Tick Processing ===
 
   processTick(): void {
@@ -1005,6 +1162,13 @@ export class World {
     // Remove resolved sieges
     this.sieges = this.sieges.filter(s => !resolvedSiegeIds.includes(s.id));
 
+    // Expire treaties
+    for (const treaty of this.treaties) {
+      if (treaty.active && treaty.startTick + treaty.duration <= this.tick) {
+        treaty.active = false;
+      }
+    }
+
     this.checkExpansion();
   }
 
@@ -1091,7 +1255,7 @@ export class World {
         influencePoints: agent.influencePoints,
         tileCount,
         troopCount,
-        treatyBreaks: 0,     // will be computed properly in Task B5
+        treatyBreaks: this.treatyBreaks.get(agent.id) ?? 0,
       });
     }
 
@@ -1103,7 +1267,7 @@ export class World {
       islands: this.islands,
       sieges: this.sieges,
       tradeOffers: this.tradeOffers,
-      treaties: [],        // will be populated in Task B5
+      treaties: this.treaties,
       warDeclarations: this.warDeclarations,
     };
   }
