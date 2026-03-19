@@ -632,8 +632,9 @@ export class World {
         tile.resource = { type: "iron_ore", richness: tile.resource.richness };
       }
 
-      // 3rd+ islands: ~30% of remaining stone deposits become gold
-      if (order >= 3 && tile.resource?.type === "stone" && Math.random() < 0.3) {
+      // 2nd+ islands: ~20% of remaining stone deposits become gold (was 3rd+)
+      // Gold enables tech tree — making it accessible earlier
+      if (order >= 2 && tile.resource?.type === "stone" && Math.random() < 0.2) {
         tile.resource = { type: "gold", richness: Math.ceil(tile.resource.richness * 0.5) };
       }
     }
@@ -1618,21 +1619,23 @@ export class World {
     const agent = this.agents.get(agentId);
     if (!agent) return { success: false, error: "Agent not found" };
 
-    // Validate: agent has Law tech
-    if (!this.hasTech(agentId, "law")) {
-      return { success: false, error: "Requires Law technology" };
-    }
+    // Validate: agent has Law tech OR sufficient population/territory
+    // Law tech removes population/territory requirement entirely
+    const hasLawTech = this.hasTech(agentId, "law");
 
     // Validate: agent not already in a nation
     if (agent.nationId !== null) {
       return { success: false, error: "Already a member of a nation" };
     }
 
-    // Validate: agent has 100+ citizens OR owns tiles on 3+ islands
-    const ownedTiles = this.tileList.filter(t => t.ownerId === agentId);
-    const islandIds = new Set(ownedTiles.map(t => t.islandId));
-    if (agent.citizenCount < 100 && islandIds.size < 3) {
-      return { success: false, error: "Need 100+ citizens or tiles on 3+ islands to found a nation" };
+    // Without Law tech: need 20+ citizens OR tiles on 2+ islands
+    // With Law tech: no population requirement
+    if (!hasLawTech) {
+      const ownedTiles = this.tileList.filter(t => t.ownerId === agentId);
+      const islandIds = new Set(ownedTiles.map(t => t.islandId));
+      if (agent.citizenCount < 20 && islandIds.size < 2) {
+        return { success: false, error: "Need 20+ citizens or tiles on 2+ islands to found a nation (or research Law tech)" };
+      }
     }
 
     const nationId = uuid();
@@ -2332,6 +2335,24 @@ export class World {
           const citizensLeaving = Math.min(agent.citizenCount, Math.ceil(deficit));
           agent.citizenCount -= citizensLeaving;
           agent.resources.food = 0;
+        }
+      }
+
+      // Natural population growth — citizens reproduce when conditions are good
+      // Requirements: 2+ citizens, food surplus (food > citizenCount), shelter (huts)
+      if (agent.citizenCount >= 2 && agent.resources.food > agent.citizenCount) {
+        const ownedTiles = this.tileList.filter(t => t.ownerId === agent.id);
+        const hutCount = ownedTiles.filter(t => t.structure === "hut").length;
+        const housingCapacity = hutCount * 4; // each hut houses up to 4 (spawns 2, can grow to 4)
+
+        if (agent.citizenCount < housingCapacity) {
+          // Growth rate: 1 new citizen every 10 ticks per 10 citizens (slow, natural)
+          // Scales with population: more people = more births
+          const growthChance = agent.citizenCount / 100; // 10 citizens = 10% per tick
+          if (Math.random() < growthChance) {
+            agent.citizenCount += 1;
+            agent.contributionPoints += 1; // small CP for population growth
+          }
         }
       }
 

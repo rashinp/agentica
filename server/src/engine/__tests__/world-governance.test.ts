@@ -116,22 +116,21 @@ describe("World — Governance & Nations", () => {
     expect(nation!.memberIds).toContain(agent.id);
   });
 
-  it("foundNation fails without Law tech", () => {
+  it("foundNation fails without Law tech AND insufficient population", () => {
     const { agent } = setupBasicAgent(world);
-    agent.citizenCount = 120;
+    agent.citizenCount = 5; // not enough without Law tech (need 20+)
 
     const result = world.foundNation(agent.id, "NoTechNation", "Should fail");
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Law");
+    expect(result.error).toContain("20+ citizens");
   });
 
-  it("foundNation fails with insufficient citizens and <3 islands", () => {
-    const { agent } = setupNationAgent(world);
-    agent.citizenCount = 50; // not enough
+  it("foundNation succeeds without Law tech if 20+ citizens", () => {
+    const { agent } = setupBasicAgent(world);
+    agent.citizenCount = 25;
 
-    const result = world.foundNation(agent.id, "SmallNation", "Too small");
-    expect(result.success).toBe(false);
-    expect(result.error).toContain("100+ citizens");
+    const result = world.foundNation(agent.id, "PopNation", "Founded by population");
+    expect(result.success).toBe(true);
   });
 
   it("foundNation fails if already in a nation", () => {
