@@ -168,6 +168,7 @@ export interface Tile {
   elevation: number;
   islandId: string;
   troops: TroopInfo | null;
+  depletionLevel: number; // 0-100, how depleted the resource is (0=fresh, 100=exhausted)
 }
 
 // === Agent ===
@@ -199,6 +200,7 @@ export interface Agent {
   createdAt: string;
   creditScore: number;
   nationId: string | null;
+  happiness: number; // 0-100
 }
 
 // === Owner ===
@@ -264,6 +266,7 @@ export interface WorldState {
   nations: Nation[];
   activeResearch: Record<string, ResearchState>;
   loans: Loan[];
+  season: SeasonState;
 }
 
 export interface PublicAgent {
@@ -280,6 +283,7 @@ export interface PublicAgent {
   creditScore: number;
   nationId: string | null;
   researchedTechs: string[];
+  happiness: number;
 }
 
 export interface WorldMessage {
@@ -400,6 +404,23 @@ export interface PriceHistory {
   resource: string;
   avgPrice: number;
   tick: number;
+}
+
+// === Phase D: Seasons ===
+export type Season = "spring" | "summer" | "autumn" | "winter";
+
+export interface SeasonState {
+  current: Season;
+  ticksRemaining: number;
+  year: number; // how many full cycles completed
+}
+
+// === Phase D: Happiness ===
+export interface HappinessFactors {
+  food: number;       // 0-25: based on food surplus
+  safety: number;     // 0-25: based on walls, troops, no active wars
+  housing: number;    // 0-25: based on hut capacity vs population
+  prosperity: number; // 0-25: based on trade activity, diverse resources
 }
 
 // === Phase B: New Actions ===

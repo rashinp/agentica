@@ -31,6 +31,8 @@ import type {
   Election,
   ElectionCandidate,
   Loan,
+  Season,
+  SeasonState,
 } from "@agentica/shared";
 import { STRUCTURE_DEFS, GOD_TIERS } from "@agentica/shared";
 import { hexToId, hexNeighbors, hexDistance, hexesInRadius } from "./hex";
@@ -146,6 +148,8 @@ export class World {
   private loans: Loan[] = [];
   private tick = 0;
   private colorIndex = 0;
+  private season: SeasonState = { current: "spring", ticksRemaining: 25, year: 0 };
+  private consecutiveUnhappyTicks: Map<string, number> = new Map(); // agentId → ticks with happiness < 15
 
   /**
    * Initialize the world by generating an island of approximately `targetSize` tiles.
@@ -176,6 +180,8 @@ export class World {
     this.loans = [];
     this.tick = 0;
     this.colorIndex = 0;
+    this.season = { current: "spring", ticksRemaining: 25, year: 0 };
+    this.consecutiveUnhappyTicks = new Map();
 
     const generatedTiles = generateIsland({ q: 0, r: 0 }, targetSize, seed);
 
@@ -256,6 +262,7 @@ export class World {
       createdAt: new Date().toISOString(),
       creditScore: 100,
       nationId: null,
+      happiness: 50,
     };
 
     this.colorIndex++;
@@ -406,10 +413,21 @@ export class World {
     (agent as any)._gatherCount = totalGathers + 1;
 
     // Yield scales with citizen count: base yield + 10% per citizen (capped at 3x)
+    // Depletion reduces effective richness
+    const effectiveRichness = tile.resource.richness * (1 - tile.depletionLevel / 100);
     const citizenBonus = Math.min(agent.citizenCount * 0.1, 2.0); // 0% to 200% bonus
-    const baseAmount = Math.ceil(tile.resource.richness / 2);
+    const baseAmount = Math.ceil(effectiveRichness / 2);
     const amount = Math.max(1, Math.ceil(baseAmount * (1 + citizenBonus)));
     agent.resources[tile.resource.type] += amount;
+
+    // Increase depletion: richer tiles deplete slower (2-5 points)
+    const depletionIncrease = Math.max(2, Math.min(5, 6 - Math.floor(tile.resource.richness / 2)));
+    tile.depletionLevel = Math.min(100, tile.depletionLevel + depletionIncrease);
+
+    // If fully depleted, exhaust the resource
+    if (tile.depletionLevel >= 100) {
+      tile.resource = null;
+    }
 
     // CP from gathering is diminished — scales down with repeated gathers
     // First 10 gathers: 1 CP each. After that: 1 CP every 5 gathers.
@@ -2137,6 +2155,39 @@ export class World {
   processTick(): void {
     this.tick++;
 
+    // === Season Cycle ===
+    this.season.ticksRemaining--;
+    if (this.season.ticksRemaining <= 0) {
+      const seasons: Season[] = ["spring", "summer", "autumn", "winter"];
+      const currentIndex = seasons.indexOf(this.season.current);
+      const nextIndex = (currentIndex + 1) % 4;
+      this.season.current = seasons[nextIndex];
+      this.season.ticksRemaining = 25;
+      if (nextIndex === 0) this.season.year++; // new year
+    }
+
+    // === Resource Regeneration ===
+    for (const tile of this.tileList) {
+      if (tile.depletionLevel > 0) {
+        // Forest tiles regenerate faster (1 point — trees regrow), others 0.5
+        const regenRate = tile.terrain === "forest" ? 1 : 0.5;
+        tile.depletionLevel = Math.max(0, tile.depletionLevel - regenRate);
+      }
+      // Exhausted tiles (resource=null from depletion) can regenerate
+      // When depletionLevel drops below 50 (after ~100 ticks), resource comes back at richness 1
+      if (tile.resource === null && tile.depletionLevel > 0 && tile.depletionLevel < 50) {
+        // Regrow based on terrain
+        if (tile.terrain === "forest") {
+          tile.resource = { type: "wood", richness: 1 };
+        } else if (tile.terrain === "rock") {
+          tile.resource = { type: "stone", richness: 1 };
+        } else if (tile.terrain === "grass") {
+          tile.resource = { type: "food", richness: 1 };
+        }
+        tile.depletionLevel = 0; // reset depletion on regrowth
+      }
+    }
+
     // Remove expired intel reports
     this.intelReports = this.intelReports.filter(r => r.expiresTick > this.tick);
 
@@ -2266,12 +2317,24 @@ export class World {
       const toolCount = agent.resources.tools;
       const toolBonus = Math.min(toolCount * 0.02, 1.0); // cap at 100% bonus (50 tools)
 
-      // Farms produce 2 food each (boosted by tools)
-      const farmOutput = Math.floor(2 * (1 + toolBonus));
+      // Happiness production modifier (based on previous tick's happiness)
+      // < 30: production reduced by 25%, > 80: production bonus +10%
+      const happinessMod = agent.happiness < 30 ? 0.75 : agent.happiness > 80 ? 1.10 : 1.0;
+
+      // Farms produce food each (boosted by tools, modified by season)
+      // Spring: 3 food (bonus +50%), Summer: 2 food (normal), Autumn: 4 food (harvest double), Winter: 0 food
+      const seasonFarmMultiplier: Record<Season, number> = {
+        spring: 3,
+        summer: 2,
+        autumn: 4,
+        winter: 0,
+      };
+      const baseFarmOutput = seasonFarmMultiplier[this.season.current];
+      const farmOutput = Math.floor(baseFarmOutput * (1 + toolBonus) * happinessMod);
       agent.resources.food += counts.farms * farmOutput;
 
-      // Mines produce 2 stone each (boosted by tools)
-      const mineOutput = Math.floor(2 * (1 + toolBonus));
+      // Mines produce 2 stone each (boosted by tools, modified by happiness)
+      const mineOutput = Math.floor(2 * (1 + toolBonus) * happinessMod);
       agent.resources.stone += counts.mines * mineOutput;
 
       // Sawmills consume 2 wood -> 1 plank each
@@ -2413,8 +2476,10 @@ export class World {
       }
 
       // Citizens consume food: 1 food per 3 citizens per tick (was 1 per 2 — less harsh)
+      // Winter: citizens consume 50% more food (heating/survival)
       if (agent.citizenCount > 0) {
-        const foodNeeded = Math.max(1, Math.ceil(agent.citizenCount / 3));
+        const baseFoodNeeded = Math.max(1, Math.ceil(agent.citizenCount / 3));
+        const foodNeeded = this.season.current === "winter" ? Math.ceil(baseFoodNeeded * 1.5) : baseFoodNeeded;
         agent.resources.food -= foodNeeded;
 
         // If food goes negative, citizens leave gradually (not all at once)
@@ -2439,7 +2504,9 @@ export class World {
 
         // Base growth: 5% per tick + 2% per citizen (capped at 50%)
         // This means even 2 citizens grow at ~9% per tick
-        const growthChance = Math.min(0.5, 0.05 + agent.citizenCount * 0.02 + farmBonus) * foodSufficiency;
+        // High happiness (>80) gives +50% growth bonus
+        const happinessGrowthBonus = agent.happiness > 80 ? 1.5 : 1.0;
+        const growthChance = Math.min(0.5, (0.05 + agent.citizenCount * 0.02 + farmBonus) * happinessGrowthBonus) * foodSufficiency;
 
         if (Math.random() < growthChance) {
           agent.citizenCount += 1;
@@ -2486,6 +2553,35 @@ export class World {
               }
             }
           }
+        }
+      }
+    }
+
+    // === Happiness Calculation & Effects ===
+    for (const agent of this.agents.values()) {
+      agent.happiness = this.calculateHappiness(agent);
+
+      // Track consecutive unhappy ticks (happiness < 15)
+      if (agent.happiness < 15) {
+        const prev = this.consecutiveUnhappyTicks.get(agent.id) ?? 0;
+        this.consecutiveUnhappyTicks.set(agent.id, prev + 1);
+      } else {
+        this.consecutiveUnhappyTicks.set(agent.id, 0);
+      }
+
+      // Rebellion: if happiness < 15 for 10+ consecutive ticks, lose 1 random tile
+      const unhappyTicks = this.consecutiveUnhappyTicks.get(agent.id) ?? 0;
+      if (agent.happiness < 15 && unhappyTicks >= 10) {
+        const ownedTiles = this.tileList.filter(t => t.ownerId === agent.id);
+        if (ownedTiles.length > 0) {
+          const randomIndex = Math.floor(Math.random() * ownedTiles.length);
+          const rebellionTile = ownedTiles[randomIndex];
+          rebellionTile.ownerId = null;
+          if (rebellionTile.structure) {
+            rebellionTile.structureDescription = `Ruins of a ${rebellionTile.structure} (rebellion)`;
+            rebellionTile.structure = null;
+          }
+          rebellionTile.troops = null;
         }
       }
     }
@@ -2896,6 +2992,7 @@ export class World {
         creditScore: agent.creditScore,
         nationId: agent.nationId,
         researchedTechs: this.getResearchedTechs(agent.id),
+        happiness: agent.happiness,
       });
     }
 
@@ -2918,6 +3015,7 @@ export class World {
       nations: Array.from(this.nations.values()),
       activeResearch: activeResearchRecord,
       loans: this.loans,
+      season: this.season,
     };
   }
 
@@ -3027,7 +3125,44 @@ export class World {
     return this.calculateClaimCost(agent, tile, ownedTileCount);
   }
 
+  // === Public Accessors for Phase D ===
+
+  getSeason(): SeasonState {
+    return this.season;
+  }
+
+  getConsecutiveUnhappyTicks(agentId: string): number {
+    return this.consecutiveUnhappyTicks.get(agentId) ?? 0;
+  }
+
   // === Private Helpers ===
+
+  private calculateHappiness(agent: Agent): number {
+    const ownedTiles = this.tileList.filter(t => t.ownerId === agent.id);
+
+    // Food factor (0-25): based on food surplus relative to population
+    const foodPerCitizen = agent.citizenCount > 0 ? agent.resources.food / agent.citizenCount : 25;
+    const foodFactor = Math.min(25, Math.floor(foodPerCitizen * 2));
+
+    // Safety factor (0-25): walls, troops, no active wars
+    const walls = ownedTiles.filter(t => t.structure === "wall").length;
+    const troops = ownedTiles.reduce((sum, t) => sum + (t.troops?.count ?? 0), 0);
+    const atWar = this.warDeclarations.some(w => w.attackerId === agent.id || w.defenderId === agent.id);
+    const safetyBase = Math.min(15, walls * 3 + Math.min(troops, 10));
+    const safetyFactor = atWar ? Math.max(0, safetyBase - 10) : safetyBase + 10;
+
+    // Housing factor (0-25): ratio of housing capacity to population
+    const hutCount = ownedTiles.filter(t => t.structure === "hut").length;
+    const capacity = hutCount * 6;
+    const housingRatio = agent.citizenCount > 0 ? capacity / agent.citizenCount : 2;
+    const housingFactor = Math.min(25, Math.floor(housingRatio * 12));
+
+    // Prosperity factor (0-25): diversity of resources held + trade activity
+    const resourceTypes = Object.entries(agent.resources).filter(([_, v]) => v > 0).length;
+    const prosperityFactor = Math.min(25, resourceTypes * 3 + (this.hasStructure(agent.id, "market") ? 5 : 0));
+
+    return Math.min(100, Math.max(0, foodFactor + Math.min(25, safetyFactor) + housingFactor + prosperityFactor));
+  }
 
   private updateOwnerPoints(ownerId: string): void {
     const owner = this.owners.get(ownerId);
