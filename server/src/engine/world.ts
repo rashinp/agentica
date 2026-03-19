@@ -23,6 +23,9 @@ import type {
   TechId,
   TechDefinition,
   ResearchState,
+  SpyOperationType,
+  SpyOperation,
+  IntelReport,
 } from "@agentica/shared";
 import { STRUCTURE_DEFS, GOD_TIERS } from "@agentica/shared";
 import { hexToId, hexNeighbors, hexDistance, hexesInRadius } from "./hex";
@@ -130,6 +133,9 @@ export class World {
   private treatyBreaks: Map<string, number> = new Map();
   private researchedTechs: Map<string, Set<string>> = new Map(); // agentId → set of TechId
   private activeResearch: Map<string, ResearchState> = new Map(); // agentId → active research
+  private intelReports: IntelReport[] = [];
+  private spyOperations: SpyOperation[] = [];
+  private casusBelli: Map<string, Set<string>> = new Map(); // targetId → set of agentIds who have CB against target
   private tick = 0;
   private colorIndex = 0;
 
@@ -154,6 +160,9 @@ export class World {
     this.treatyBreaks = new Map();
     this.researchedTechs = new Map();
     this.activeResearch = new Map();
+    this.intelReports = [];
+    this.spyOperations = [];
+    this.casusBelli = new Map();
     this.tick = 0;
     this.colorIndex = 0;
 
@@ -1259,10 +1268,249 @@ export class World {
     return this.activeResearch.get(agentId) ?? null;
   }
 
+  // === Espionage ===
+
+  sendSpy(
+    agentId: string,
+    targetAgentId: string,
+    operation: SpyOperationType,
+    fromTileCoord: HexCoord,
+  ): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    const target = this.agents.get(targetAgentId);
+    if (!target) return { success: false, error: "Target agent not found" };
+
+    if (agentId === targetAgentId) return { success: false, error: "Cannot spy on yourself" };
+
+    // Require Writing tech
+    if (!this.hasTech(agentId, "writing")) {
+      return { success: false, error: "Requires Writing technology" };
+    }
+
+    // Validate fromTile is owned by agent and has intelligence_post
+    const fromTile = this.getTile(fromTileCoord);
+    if (!fromTile) return { success: false, error: "Tile not found" };
+    if (fromTile.ownerId !== agentId) return { success: false, error: "You do not own this tile" };
+    if (fromTile.structure !== "intelligence_post") {
+      return { success: false, error: "Tile does not have an intelligence post" };
+    }
+
+    // Calculate dynamic cost
+    const baseCosts: Record<string, number> = {
+      scout: 3,
+      infiltrate: 5,
+      sabotage: 10,
+      steal_tech: 15,
+    };
+    const baseGoldCost = baseCosts[operation];
+
+    // demandFactor = agents running spy ops this tick / total agents
+    const totalAgents = this.agents.size;
+    const spyOpsThisTick = this.spyOperations.filter(op => op.tick === this.tick).length;
+    const demandFactor = totalAgents > 0 ? spyOpsThisTick / totalAgents : 0;
+
+    // Gather global resource stats
+    const structureCounts: Record<string, number> = {};
+    for (const t of this.tileList) {
+      if (t.structure) {
+        structureCounts[t.structure] = (structureCounts[t.structure] ?? 0) + 1;
+      }
+    }
+    const resourceStats = getGlobalResourceStats(this.agents.values(), structureCounts);
+    const ownedTileCount = this.tileList.filter(t => t.ownerId === agentId).length;
+
+    const context = {
+      agentTileCount: ownedTileCount,
+      agentCitizenCount: agent.citizenCount,
+      islandOrder: 1,
+      islandClaimedRatio: 0,
+      resourceStats,
+      demandFactor,
+    };
+
+    const costResult = calculateDynamicCost({ gold: baseGoldCost }, context);
+    const goldCost = costResult.costs.gold;
+
+    // Validate agent has gold and deduct
+    if (agent.resources.gold < goldCost) {
+      return { success: false, error: `Not enough gold (need ${goldCost}, have ${agent.resources.gold})` };
+    }
+    agent.resources.gold -= goldCost;
+
+    // Calculate success rate
+    const baseRates: Record<SpyOperationType, number> = {
+      scout: 0.80,
+      infiltrate: 0.60,
+      sabotage: 0.40,
+      steal_tech: 0.25,
+    };
+    let successRate = baseRates[operation];
+
+    // Target modifiers
+    const targetTiles = this.tileList.filter(t => t.ownerId === targetAgentId);
+    const targetHasWall = targetTiles.some(t => t.structure === "wall");
+    const targetHasBarracks = targetTiles.some(t => t.structure === "barracks");
+    const targetHasIntelPost = targetTiles.some(t => t.structure === "intelligence_post");
+
+    if (targetHasWall) successRate -= 0.15;
+    if (targetHasBarracks) successRate -= 0.10;
+    if (targetHasIntelPost) successRate -= 0.20;
+
+    // Agent bonuses
+    if (this.hasTech(agentId, "writing")) successRate += 0.10;
+    if (this.hasTech(agentId, "diplomacy_tech")) successRate += 0.15;
+
+    // Clamp
+    successRate = Math.max(0.05, Math.min(0.95, successRate));
+
+    // Roll for success
+    const roll = Math.random();
+    const isSuccess = roll < successRate;
+
+    if (isSuccess) {
+      let intelData: Record<string, any> = {};
+
+      if (operation === "scout") {
+        // Reveal target's resource inventory
+        intelData = { resources: { ...target.resources } };
+      } else if (operation === "infiltrate") {
+        // Reveal target's troop counts per tile + researched techs
+        const troopData: Record<string, number> = {};
+        for (const tile of targetTiles) {
+          if (tile.troops && tile.troops.count > 0) {
+            troopData[hexToId(tile.coord)] = tile.troops.count;
+          }
+        }
+        intelData = {
+          troops: troopData,
+          techs: this.getResearchedTechs(targetAgentId),
+        };
+      } else if (operation === "sabotage") {
+        // Destroy 1 random structure on a random target tile
+        const tilesWithStructures = targetTiles.filter(t => t.structure !== null);
+        if (tilesWithStructures.length > 0) {
+          const randomTile = tilesWithStructures[Math.floor(Math.random() * tilesWithStructures.length)];
+          const destroyedStructure = randomTile.structure;
+          randomTile.structure = null;
+          randomTile.structureDescription = null;
+          intelData = { destroyed: destroyedStructure, tileCoord: randomTile.coord };
+        } else {
+          intelData = { destroyed: null, message: "No structures to destroy" };
+        }
+      } else if (operation === "steal_tech") {
+        // Copy 1 tech that target has and agent doesn't
+        const targetTechs = this.getResearchedTechs(targetAgentId);
+        const agentTechs = new Set(this.getResearchedTechs(agentId));
+        const stealable = targetTechs.filter(t => !agentTechs.has(t));
+        if (stealable.length > 0) {
+          const stolenTech = stealable[Math.floor(Math.random() * stealable.length)];
+          if (!this.researchedTechs.has(agentId)) {
+            this.researchedTechs.set(agentId, new Set());
+          }
+          this.researchedTechs.get(agentId)!.add(stolenTech);
+          intelData = { stolenTech };
+        } else {
+          intelData = { stolenTech: null, message: "No new tech to steal" };
+        }
+      }
+
+      // Create intel report
+      const report: IntelReport = {
+        id: uuid(),
+        agentId,
+        targetAgentId,
+        operation,
+        data: intelData,
+        gatheredTick: this.tick,
+        expiresTick: this.tick + 50,
+      };
+      this.intelReports.push(report);
+
+      // Record spy operation
+      const spyOp: SpyOperation = {
+        id: uuid(),
+        agentId,
+        targetAgentId,
+        operation,
+        success: true,
+        caught: false,
+        tick: this.tick,
+      };
+      this.spyOperations.push(spyOp);
+
+      // Award +5 CP
+      agent.contributionPoints += 5;
+      this.updateOwnerPoints(agent.ownerId);
+
+      return { success: true, pointsAwarded: { contribution: 5 } };
+    } else {
+      // Failure — spy was caught
+      agent.influencePoints -= 15;
+
+      // Check if agent has active treaty with target (NAP or alliance)
+      const hasTreaty = this.treaties.some(
+        t =>
+          t.active &&
+          (t.startTick + t.duration > this.tick) &&
+          (t.type === "non_aggression" || t.type === "alliance") &&
+          ((t.agentAId === agentId && t.agentBId === targetAgentId) ||
+           (t.agentAId === targetAgentId && t.agentBId === agentId))
+      );
+      if (hasTreaty) {
+        agent.influencePoints -= 10;
+      }
+
+      this.updateOwnerPoints(agent.ownerId);
+
+      // Broadcast message
+      this.sendMessage(agentId, null, `${agent.name}'s spy was caught by ${target.name}!`);
+
+      // Target gets casus belli
+      if (!this.casusBelli.has(targetAgentId)) {
+        this.casusBelli.set(targetAgentId, new Set());
+      }
+      this.casusBelli.get(targetAgentId)!.add(agentId);
+
+      // Record spy operation
+      const spyOp: SpyOperation = {
+        id: uuid(),
+        agentId,
+        targetAgentId,
+        operation,
+        success: false,
+        caught: true,
+        tick: this.tick,
+      };
+      this.spyOperations.push(spyOp);
+
+      return { success: false, error: "Spy was caught!" };
+    }
+  }
+
+  getIntel(agentId: string): IntelReport[] {
+    return this.intelReports.filter(
+      r => r.agentId === agentId && r.expiresTick > this.tick
+    );
+  }
+
+  getSpyOperations(): SpyOperation[] {
+    return this.spyOperations;
+  }
+
+  hasCasusBelli(agentId: string, targetAgentId: string): boolean {
+    const cbSet = this.casusBelli.get(agentId);
+    return cbSet ? cbSet.has(targetAgentId) : false;
+  }
+
   // === Tick Processing ===
 
   processTick(): void {
     this.tick++;
+
+    // Remove expired intel reports
+    this.intelReports = this.intelReports.filter(r => r.expiresTick > this.tick);
 
     // Process active research
     const completedResearch: string[] = [];
