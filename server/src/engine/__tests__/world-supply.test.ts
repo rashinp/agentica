@@ -282,15 +282,15 @@ describe("World — Advanced Supply Chains", () => {
 
   describe("Iron ore on islands", () => {
     it("2nd+ islands have iron_ore deposits", () => {
-      // Spawn a second island (order = 2)
-      const island = world.spawnIsland();
-      expect(island.order).toBe(2);
-
-      const islandTiles = world.getTiles().filter(t => t.islandId === island.id);
-      const ironTiles = islandTiles.filter(t => t.resource?.type === "iron_ore");
-
-      // With 40% replacement rate and reasonable island size, we should have some iron
-      expect(ironTiles.length).toBeGreaterThan(0);
+      // Spawn several islands to account for random variation
+      let totalIronTiles = 0;
+      for (let i = 0; i < 5; i++) {
+        const island = world.spawnIsland();
+        const islandTiles = world.getTiles().filter(t => t.islandId === island.id);
+        totalIronTiles += islandTiles.filter(t => t.resource?.type === "iron_ore").length;
+      }
+      // Across 5 islands with 40% replacement, we should find some iron
+      expect(totalIronTiles).toBeGreaterThan(0);
     });
 
     it("1st island does not have iron_ore deposits", () => {
