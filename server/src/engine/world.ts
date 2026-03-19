@@ -20,6 +20,9 @@ import type {
   Treaty,
   TreatyProposal,
   TreatyType,
+  TechId,
+  TechDefinition,
+  ResearchState,
 } from "@agentica/shared";
 import { STRUCTURE_DEFS, GOD_TIERS } from "@agentica/shared";
 import { hexToId, hexNeighbors, hexDistance, hexesInRadius } from "./hex";
@@ -41,6 +44,74 @@ const AGENT_COLORS = [
   "#374151", // slate grey
 ];
 
+const TECH_DEFS: Record<TechId, TechDefinition> = {
+  iron_working: {
+    id: "iron_working", name: "Iron Working", branch: "military", tier: 1,
+    baseCost: { iron_ore: 10, gold: 5 }, baseTicks: 10,
+    prerequisites: [],
+    description: "Unlock forge, armory, and workshop structures.",
+    unlocks: ["forge", "armory", "workshop"],
+  },
+  siege_tactics: {
+    id: "siege_tactics", name: "Siege Tactics", branch: "military", tier: 2,
+    baseCost: { iron_bars: 15, gold: 10 }, baseTicks: 15,
+    prerequisites: ["iron_working"],
+    description: "Unlock siege workshop. Siege engines negate wall defense.",
+    unlocks: ["siege_workshop"],
+  },
+  advanced_weapons: {
+    id: "advanced_weapons", name: "Advanced Weapons", branch: "military", tier: 3,
+    baseCost: { iron_bars: 20, gold: 15 }, baseTicks: 20,
+    prerequisites: ["iron_working", "siege_tactics"],
+    description: "+50% troop strength from advanced weaponry.",
+    unlocks: [],
+  },
+  currency: {
+    id: "currency", name: "Currency", branch: "economic", tier: 1,
+    baseCost: { gold: 15 }, baseTicks: 8,
+    prerequisites: [],
+    description: "Unlock banking: offer and accept loans.",
+    unlocks: ["banking"],
+  },
+  trade_routes: {
+    id: "trade_routes", name: "Trade Routes", branch: "economic", tier: 2,
+    baseCost: { gold: 20, planks: 10 }, baseTicks: 12,
+    prerequisites: ["currency"],
+    description: "Halve all cross-island trade tax.",
+    unlocks: [],
+  },
+  banking: {
+    id: "banking", name: "Banking", branch: "economic", tier: 3,
+    baseCost: { gold: 30 }, baseTicks: 15,
+    prerequisites: ["currency", "trade_routes"],
+    description: "Unlock loans with interest and credit scores.",
+    unlocks: [],
+  },
+  writing: {
+    id: "writing", name: "Writing", branch: "civic", tier: 1,
+    baseCost: { planks: 10, gold: 5 }, baseTicks: 8,
+    prerequisites: [],
+    description: "Unlock espionage: intelligence post and spy operations.",
+    unlocks: ["intelligence_post"],
+  },
+  law: {
+    id: "law", name: "Law", branch: "civic", tier: 2,
+    baseCost: { gold: 15, bricks: 10 }, baseTicks: 12,
+    prerequisites: ["writing", "currency"],
+    description: "Unlock governance: found nations, set laws, hold elections.",
+    unlocks: ["governance"],
+  },
+  diplomacy_tech: {
+    id: "diplomacy_tech", name: "Diplomacy", branch: "civic", tier: 3,
+    baseCost: { gold: 20, planks: 15 }, baseTicks: 15,
+    prerequisites: ["writing", "law"],
+    description: "+50% treaty duration, improved spy success rate.",
+    unlocks: [],
+  },
+};
+
+export { TECH_DEFS };
+
 export class World {
   private tiles: Map<string, Tile> = new Map();
   private tileList: Tile[] = [];
@@ -57,6 +128,8 @@ export class World {
   private treaties: Treaty[] = [];
   private treatyProposals: TreatyProposal[] = [];
   private treatyBreaks: Map<string, number> = new Map();
+  private researchedTechs: Map<string, Set<string>> = new Map(); // agentId → set of TechId
+  private activeResearch: Map<string, ResearchState> = new Map(); // agentId → active research
   private tick = 0;
   private colorIndex = 0;
 
@@ -79,6 +152,8 @@ export class World {
     this.treaties = [];
     this.treatyProposals = [];
     this.treatyBreaks = new Map();
+    this.researchedTechs = new Map();
+    this.activeResearch = new Map();
     this.tick = 0;
     this.colorIndex = 0;
 
@@ -147,11 +222,16 @@ export class World {
       apiKey: uuid(),
       ownerId,
       color: AGENT_COLORS[this.colorIndex % AGENT_COLORS.length],
-      resources: { food: 10, wood: 10, stone: 5, planks: 0, bricks: 0, gold: 0 },
+      resources: {
+        food: 10, wood: 10, stone: 5, planks: 0, bricks: 0, gold: 0,
+        iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0,
+      },
       citizenCount: 0,
       contributionPoints: 0,
       influencePoints: 0,
       createdAt: new Date().toISOString(),
+      creditScore: 100,
+      nationId: null,
     };
 
     this.colorIndex++;
@@ -327,6 +407,22 @@ export class World {
       return {
         success: false,
         error: `Cannot build ${structureType} on ${tile.terrain} terrain`,
+      };
+    }
+
+    // Check tech requirements for advanced structures
+    const techRequirements: Partial<Record<StructureType, TechId>> = {
+      forge: "iron_working",
+      workshop: "iron_working",
+      armory: "iron_working",
+      siege_workshop: "siege_tactics",
+      intelligence_post: "writing",
+    };
+    const requiredTech = techRequirements[structureType];
+    if (requiredTech && !this.hasTech(agentId, requiredTech)) {
+      return {
+        success: false,
+        error: `Requires ${TECH_DEFS[requiredTech].name} technology to build ${structureType}`,
       };
     }
 
@@ -1027,10 +1123,170 @@ export class World {
     );
   }
 
+  // === Technology & Research ===
+
+  hasTech(agentId: string, techId: string): boolean {
+    const techs = this.researchedTechs.get(agentId);
+    return techs ? techs.has(techId) : false;
+  }
+
+  getResearchedTechs(agentId: string): string[] {
+    const techs = this.researchedTechs.get(agentId);
+    return techs ? Array.from(techs) : [];
+  }
+
+  getResearchCost(
+    agentId: string,
+    techId: TechId,
+  ): { costs: Record<string, number>; multiplier: number } | null {
+    const agent = this.agents.get(agentId);
+    if (!agent) return null;
+
+    const def = TECH_DEFS[techId];
+    if (!def) return null;
+
+    const totalAgents = this.agents.size;
+
+    // demandFactor = agents currently researching same tech / total agents
+    let researchingSameCount = 0;
+    for (const research of this.activeResearch.values()) {
+      if (research.techId === techId) researchingSameCount++;
+    }
+    const demandFactor = totalAgents > 0 ? researchingSameCount / totalAgents : 0;
+
+    // spreadFactor = agents who already have this tech / total agents
+    let haveThisTechCount = 0;
+    for (const techs of this.researchedTechs.values()) {
+      if (techs.has(techId)) haveThisTechCount++;
+    }
+    const spreadFactor = totalAgents > 0 ? haveThisTechCount / totalAgents : 0;
+
+    // Gather global resource stats
+    const structureCounts: Record<string, number> = {};
+    for (const t of this.tileList) {
+      if (t.structure) {
+        structureCounts[t.structure] = (structureCounts[t.structure] ?? 0) + 1;
+      }
+    }
+    const resourceStats = getGlobalResourceStats(this.agents.values(), structureCounts);
+
+    const ownedTileCount = this.tileList.filter(t => t.ownerId === agentId).length;
+
+    const context = {
+      agentTileCount: ownedTileCount,
+      agentCitizenCount: agent.citizenCount,
+      islandOrder: 1,
+      islandClaimedRatio: 0,
+      resourceStats,
+      demandFactor,
+      spreadFactor,
+    };
+
+    return calculateDynamicCost(def.baseCost, context);
+  }
+
+  startResearch(agentId: string, techId: TechId): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    const def = TECH_DEFS[techId];
+    if (!def) return { success: false, error: "Unknown technology" };
+
+    // Validate: agent has a library structure
+    if (!this.hasStructure(agentId, "library")) {
+      return { success: false, error: "You need a library to research technologies" };
+    }
+
+    // Validate: not already researched
+    if (this.hasTech(agentId, techId)) {
+      return { success: false, error: "Technology already researched" };
+    }
+
+    // Validate: not already researching something
+    if (this.activeResearch.has(agentId)) {
+      return { success: false, error: "Already researching a technology" };
+    }
+
+    // Validate: prerequisites met
+    for (const prereq of def.prerequisites) {
+      if (!this.hasTech(agentId, prereq)) {
+        return { success: false, error: `Prerequisite technology ${TECH_DEFS[prereq].name} not researched` };
+      }
+    }
+
+    // Calculate dynamic cost
+    const costResult = this.getResearchCost(agentId, techId);
+    if (!costResult) return { success: false, error: "Failed to calculate research cost" };
+
+    // Validate agent has resources and deduct them
+    for (const [resource, amount] of Object.entries(costResult.costs)) {
+      const have = agent.resources[resource as keyof ResourceInventory] ?? 0;
+      if (have < amount) {
+        return {
+          success: false,
+          error: `Not enough ${resource} (need ${amount}, have ${have})`,
+        };
+      }
+    }
+
+    // Deduct resources
+    for (const [resource, amount] of Object.entries(costResult.costs)) {
+      agent.resources[resource as keyof ResourceInventory] -= amount;
+    }
+
+    // Calculate research time: baseTicks / (1 + extraLibraries * 0.5)
+    let libraryCount = 0;
+    for (const tile of this.tileList) {
+      if (tile.ownerId === agentId && tile.structure === "library") {
+        libraryCount++;
+      }
+    }
+    const extraLibraries = Math.max(0, libraryCount - 1);
+    const totalTicks = Math.max(1, Math.floor(def.baseTicks / (1 + extraLibraries * 0.5)));
+
+    const researchState: ResearchState = {
+      techId,
+      startTick: this.tick,
+      totalTicks,
+      completed: false,
+    };
+    this.activeResearch.set(agentId, researchState);
+
+    return { success: true };
+  }
+
+  getActiveResearch(agentId: string): ResearchState | null {
+    return this.activeResearch.get(agentId) ?? null;
+  }
+
   // === Tick Processing ===
 
   processTick(): void {
     this.tick++;
+
+    // Process active research
+    const completedResearch: string[] = [];
+    for (const [agentId, research] of this.activeResearch.entries()) {
+      if (this.tick >= research.startTick + research.totalTicks) {
+        // Research complete
+        research.completed = true;
+        if (!this.researchedTechs.has(agentId)) {
+          this.researchedTechs.set(agentId, new Set());
+        }
+        this.researchedTechs.get(agentId)!.add(research.techId);
+        completedResearch.push(agentId);
+
+        // Award +10 CP
+        const agent = this.agents.get(agentId);
+        if (agent) {
+          agent.contributionPoints += 10;
+          this.updateOwnerPoints(agent.ownerId);
+        }
+      }
+    }
+    for (const agentId of completedResearch) {
+      this.activeResearch.delete(agentId);
+    }
 
     // Process structures for each agent
     const agentStructures = new Map<string, { farms: number; mines: number; sawmills: number; masonries: number }>();
@@ -1344,7 +1600,16 @@ export class World {
         tileCount,
         troopCount,
         treatyBreaks: this.treatyBreaks.get(agent.id) ?? 0,
+        creditScore: agent.creditScore,
+        nationId: agent.nationId,
+        researchedTechs: this.getResearchedTechs(agent.id),
       });
+    }
+
+    // Build activeResearch record
+    const activeResearchRecord: Record<string, ResearchState> = {};
+    for (const [agentId, research] of this.activeResearch.entries()) {
+      activeResearchRecord[agentId] = research;
     }
 
     return {
@@ -1357,6 +1622,9 @@ export class World {
       tradeOffers: this.tradeOffers,
       treaties: this.treaties,
       warDeclarations: this.warDeclarations,
+      nations: [],
+      activeResearch: activeResearchRecord,
+      loans: [],
     };
   }
 
