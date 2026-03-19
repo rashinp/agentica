@@ -1,5 +1,6 @@
 import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
 import { Mesh } from "three";
 
 // ---------------------------------------------------------------------------
@@ -742,51 +743,250 @@ function Railway({ tileElevations }: { tileElevations: Map<string, number> }) {
   );
 }
 
-/** Animated train moving along the railway */
+/** Interpolate position along the railway path at a given distance */
+function interpolatePath(
+  path: { x: number; y: number; z: number }[],
+  progress: number,
+  totalSegments: number
+): { x: number; y: number; z: number; angle: number } {
+  const p = progress % (totalSegments * 2);
+  let seg: number;
+  let frac: number;
+
+  if (p < totalSegments) {
+    seg = Math.floor(p);
+    frac = p - seg;
+  } else {
+    const rev = p - totalSegments;
+    seg = totalSegments - 1 - Math.floor(rev);
+    frac = 1 - (rev - (totalSegments - 1 - seg));
+  }
+
+  seg = Math.max(0, Math.min(seg, path.length - 2));
+  frac = Math.max(0, Math.min(frac, 1));
+
+  const from = path[seg];
+  const to = path[seg + 1];
+  const x = from.x + (to.x - from.x) * frac;
+  const z = from.z + (to.z - from.z) * frac;
+  const y = from.y + (to.y - from.y) * frac;
+  const angle = Math.atan2(to.x - from.x, to.z - from.z);
+
+  return { x, y, z, angle };
+}
+
+/** Animated train moving along the railway — locomotive + tender + 2 cargo cars */
 function Train({ tileElevations }: { tileElevations: Map<string, number> }) {
-  const trainRef = useRef<Mesh>(null);
+  const trainGroupRef = useRef<THREE.Group>(null);
+  const locomotiveRef = useRef<THREE.Group>(null);
+  const tenderRef = useRef<THREE.Group>(null);
+  const cargo1Ref = useRef<THREE.Group>(null);
+  const cargo2Ref = useRef<THREE.Group>(null);
+
   const path = useMemo(() => buildRailwayPath(tileElevations), [tileElevations]);
+  const totalSegments = path.length > 1 ? path.length - 1 : 1;
+
+  // Car spacing in path-progress units
+  const carSpacing = 0.35;
 
   useFrame(({ clock }) => {
-    if (!trainRef.current || path.length < 2) return;
-    const t = clock.getElapsedTime() * 0.15;
-    // Ping-pong along the path
-    const totalSegments = path.length - 1;
-    const progress = (t % (totalSegments * 2));
-    let seg: number;
-    let frac: number;
+    if (path.length < 2) return;
+    const t = clock.getElapsedTime() * 0.12;
 
-    if (progress < totalSegments) {
-      seg = Math.floor(progress);
-      frac = progress - seg;
-    } else {
-      const rev = progress - totalSegments;
-      seg = totalSegments - 1 - Math.floor(rev);
-      frac = 1 - (rev - (totalSegments - 1 - seg));
+    const cars = [
+      { ref: locomotiveRef, offset: 0 },
+      { ref: tenderRef, offset: carSpacing },
+      { ref: cargo1Ref, offset: carSpacing * 2 },
+      { ref: cargo2Ref, offset: carSpacing * 3 },
+    ];
+
+    for (const car of cars) {
+      if (!car.ref.current) continue;
+      const pos = interpolatePath(path, t - car.offset, totalSegments);
+      car.ref.current.position.set(pos.x, pos.y + 0.06, pos.z);
+      car.ref.current.rotation.y = pos.angle;
     }
-
-    seg = Math.max(0, Math.min(seg, path.length - 2));
-    frac = Math.max(0, Math.min(frac, 1));
-
-    const from = path[seg];
-    const to = path[seg + 1];
-    const x = from.x + (to.x - from.x) * frac;
-    const z = from.z + (to.z - from.z) * frac;
-    const y = from.y + (to.y - from.y) * frac;
-
-    trainRef.current.position.set(x, y + 0.08, z);
-
-    // Orient train along direction
-    const angle = Math.atan2(to.x - from.x, to.z - from.z);
-    trainRef.current.rotation.y = angle;
   });
 
   return (
-    <group>
-      <mesh ref={trainRef} castShadow>
-        <boxGeometry args={[0.12, 0.15, 0.3]} />
-        <meshStandardMaterial color="#991b1b" roughness={0.7} flatShading />
-      </mesh>
+    <group ref={trainGroupRef}>
+      {/* === Locomotive === */}
+      <group ref={locomotiveRef}>
+        {/* Main boiler — cylindrical body */}
+        <mesh position={[0, 0.1, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.07, 0.07, 0.32, 8]} />
+          <meshStandardMaterial color="#1c1917" roughness={0.6} flatShading />
+        </mesh>
+        {/* Cab (rear cabin) */}
+        <mesh position={[0, 0.12, -0.14]} castShadow>
+          <boxGeometry args={[0.16, 0.18, 0.12]} />
+          <meshStandardMaterial color="#7f1d1d" roughness={0.7} flatShading />
+        </mesh>
+        {/* Cab roof */}
+        <mesh position={[0, 0.22, -0.14]} castShadow>
+          <boxGeometry args={[0.19, 0.02, 0.15]} />
+          <meshStandardMaterial color="#292524" roughness={0.8} flatShading />
+        </mesh>
+        {/* Smokestack / chimney */}
+        <mesh position={[0, 0.2, 0.1]} castShadow>
+          <cylinderGeometry args={[0.025, 0.035, 0.1, 6]} />
+          <meshStandardMaterial color="#292524" roughness={0.8} flatShading />
+        </mesh>
+        {/* Chimney rim */}
+        <mesh position={[0, 0.26, 0.1]}>
+          <cylinderGeometry args={[0.04, 0.025, 0.02, 6]} />
+          <meshStandardMaterial color="#1c1917" roughness={0.7} flatShading />
+        </mesh>
+        {/* Front cowcatcher / pilot */}
+        <mesh position={[0, 0.03, 0.18]} castShadow>
+          <boxGeometry args={[0.14, 0.04, 0.06]} />
+          <meshStandardMaterial color="#44403c" roughness={0.9} flatShading />
+        </mesh>
+        {/* Headlamp */}
+        <mesh position={[0, 0.17, 0.17]}>
+          <sphereGeometry args={[0.02, 6, 6]} />
+          <meshStandardMaterial color="#fef3c7" emissive="#fbbf24" emissiveIntensity={0.8} />
+        </mesh>
+        {/* Wheels — 3 pairs */}
+        {[-0.1, 0, 0.1].map((zOff, i) => (
+          <group key={i}>
+            <mesh position={[-0.07, 0.025, zOff]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.03, 0.03, 0.015, 8]} />
+              <meshStandardMaterial color="#44403c" roughness={0.5} flatShading />
+            </mesh>
+            <mesh position={[0.07, 0.025, zOff]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.03, 0.03, 0.015, 8]} />
+              <meshStandardMaterial color="#44403c" roughness={0.5} flatShading />
+            </mesh>
+          </group>
+        ))}
+        {/* Steam dome */}
+        <mesh position={[0, 0.18, 0]} castShadow>
+          <sphereGeometry args={[0.04, 6, 6]} />
+          <meshStandardMaterial color="#292524" roughness={0.6} flatShading />
+        </mesh>
+        {/* Side rods (connecting rods) */}
+        <mesh position={[-0.075, 0.035, 0]} rotation={[0, 0, 0]}>
+          <boxGeometry args={[0.01, 0.01, 0.2]} />
+          <meshStandardMaterial color="#78716c" metalness={0.5} roughness={0.3} flatShading />
+        </mesh>
+        <mesh position={[0.075, 0.035, 0]} rotation={[0, 0, 0]}>
+          <boxGeometry args={[0.01, 0.01, 0.2]} />
+          <meshStandardMaterial color="#78716c" metalness={0.5} roughness={0.3} flatShading />
+        </mesh>
+      </group>
+
+      {/* === Tender (coal/water car) === */}
+      <group ref={tenderRef}>
+        {/* Body */}
+        <mesh position={[0, 0.09, 0]} castShadow>
+          <boxGeometry args={[0.14, 0.12, 0.22]} />
+          <meshStandardMaterial color="#292524" roughness={0.8} flatShading />
+        </mesh>
+        {/* Coal pile on top */}
+        <mesh position={[0, 0.16, 0]}>
+          <sphereGeometry args={[0.06, 5, 4]} />
+          <meshStandardMaterial color="#1c1917" roughness={1} flatShading />
+        </mesh>
+        {/* Wheels — 2 pairs */}
+        {[-0.06, 0.06].map((zOff, i) => (
+          <group key={i}>
+            <mesh position={[-0.065, 0.025, zOff]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.025, 0.025, 0.012, 8]} />
+              <meshStandardMaterial color="#44403c" roughness={0.5} flatShading />
+            </mesh>
+            <mesh position={[0.065, 0.025, zOff]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.025, 0.025, 0.012, 8]} />
+              <meshStandardMaterial color="#44403c" roughness={0.5} flatShading />
+            </mesh>
+          </group>
+        ))}
+      </group>
+
+      {/* === Cargo Car 1 (covered freight) === */}
+      <group ref={cargo1Ref}>
+        {/* Body */}
+        <mesh position={[0, 0.09, 0]} castShadow>
+          <boxGeometry args={[0.13, 0.13, 0.24]} />
+          <meshStandardMaterial color="#78550e" roughness={0.85} flatShading />
+        </mesh>
+        {/* Roof — slight arch */}
+        <mesh position={[0, 0.17, 0]} castShadow>
+          <boxGeometry args={[0.14, 0.02, 0.25]} />
+          <meshStandardMaterial color="#5c4033" roughness={0.9} flatShading />
+        </mesh>
+        {/* Door marking */}
+        <mesh position={[0.067, 0.08, 0]}>
+          <boxGeometry args={[0.005, 0.08, 0.1]} />
+          <meshStandardMaterial color="#5c3a1e" roughness={0.9} flatShading />
+        </mesh>
+        {/* Wheels — 2 pairs */}
+        {[-0.07, 0.07].map((zOff, i) => (
+          <group key={i}>
+            <mesh position={[-0.06, 0.02, zOff]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.022, 0.022, 0.01, 8]} />
+              <meshStandardMaterial color="#44403c" roughness={0.5} flatShading />
+            </mesh>
+            <mesh position={[0.06, 0.02, zOff]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.022, 0.022, 0.01, 8]} />
+              <meshStandardMaterial color="#44403c" roughness={0.5} flatShading />
+            </mesh>
+          </group>
+        ))}
+      </group>
+
+      {/* === Cargo Car 2 (open top / lumber) === */}
+      <group ref={cargo2Ref}>
+        {/* Flatbed base */}
+        <mesh position={[0, 0.04, 0]} castShadow>
+          <boxGeometry args={[0.13, 0.03, 0.24]} />
+          <meshStandardMaterial color="#5c4033" roughness={0.9} flatShading />
+        </mesh>
+        {/* Side walls (low) */}
+        <mesh position={[-0.065, 0.07, 0]}>
+          <boxGeometry args={[0.01, 0.05, 0.24]} />
+          <meshStandardMaterial color="#6b3e1a" roughness={0.9} flatShading />
+        </mesh>
+        <mesh position={[0.065, 0.07, 0]}>
+          <boxGeometry args={[0.01, 0.05, 0.24]} />
+          <meshStandardMaterial color="#6b3e1a" roughness={0.9} flatShading />
+        </mesh>
+        {/* End walls */}
+        <mesh position={[0, 0.07, 0.12]}>
+          <boxGeometry args={[0.13, 0.05, 0.01]} />
+          <meshStandardMaterial color="#6b3e1a" roughness={0.9} flatShading />
+        </mesh>
+        <mesh position={[0, 0.07, -0.12]}>
+          <boxGeometry args={[0.13, 0.05, 0.01]} />
+          <meshStandardMaterial color="#6b3e1a" roughness={0.9} flatShading />
+        </mesh>
+        {/* Lumber cargo — stacked logs */}
+        {[-0.03, 0, 0.03].map((xOff, i) => (
+          <mesh key={i} position={[xOff, 0.08, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.015, 0.015, 0.08, 5]} />
+            <meshStandardMaterial color="#8B6914" roughness={0.9} flatShading />
+          </mesh>
+        ))}
+        {[-0.015, 0.015].map((xOff, i) => (
+          <mesh key={`top${i}`} position={[xOff, 0.1, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.015, 0.015, 0.08, 5]} />
+            <meshStandardMaterial color="#9a7b2c" roughness={0.9} flatShading />
+          </mesh>
+        ))}
+        {/* Wheels — 2 pairs */}
+        {[-0.07, 0.07].map((zOff, i) => (
+          <group key={i}>
+            <mesh position={[-0.06, 0.02, zOff]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.022, 0.022, 0.01, 8]} />
+              <meshStandardMaterial color="#44403c" roughness={0.5} flatShading />
+            </mesh>
+            <mesh position={[0.06, 0.02, zOff]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.022, 0.022, 0.01, 8]} />
+              <meshStandardMaterial color="#44403c" roughness={0.5} flatShading />
+            </mesh>
+          </group>
+        ))}
+      </group>
     </group>
   );
 }
