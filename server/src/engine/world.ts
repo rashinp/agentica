@@ -209,6 +209,31 @@ export class World {
       }
     }
 
+    // Resource cost to claim (first 3 tiles are free to bootstrap)
+    if (ownedTiles.length >= 3) {
+      const foodCost = 2;
+      const woodCost = 1;
+      if (agent.resources.food < foodCost) {
+        return { success: false, error: `Not enough food to settle (need ${foodCost}, have ${agent.resources.food})` };
+      }
+      if (agent.resources.wood < woodCost) {
+        return { success: false, error: `Not enough wood to settle (need ${woodCost}, have ${agent.resources.wood})` };
+      }
+      agent.resources.food -= foodCost;
+      agent.resources.wood -= woodCost;
+    }
+
+    // Citizen capacity check: need at least 1 citizen per 5 tiles (after 5 tiles)
+    if (ownedTiles.length >= 5) {
+      const maxTiles = agent.citizenCount * 5;
+      if (ownedTiles.length >= maxTiles) {
+        return {
+          success: false,
+          error: `Not enough citizens to settle new land (have ${agent.citizenCount}, need ${Math.ceil((ownedTiles.length + 1) / 5)}). Build more huts first.`,
+        };
+      }
+    }
+
     // Claim the tile
     tile.ownerId = agentId;
 
