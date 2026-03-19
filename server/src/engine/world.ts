@@ -12,10 +12,14 @@ import type {
   AgentView,
   HexCoord,
   Island,
+  Siege,
+  WarDeclaration,
+  TroopInfo,
 } from "@agentica/shared";
 import { STRUCTURE_DEFS, GOD_TIERS } from "@agentica/shared";
 import { hexToId, hexNeighbors, hexDistance, hexesInRadius } from "./hex";
 import { generateIsland } from "./island";
+import { calculateCombatStrength, resolveSiegeTick } from "./combat";
 
 // Natural, earthy banner colors for agent territories
 const AGENT_COLORS = [
@@ -40,6 +44,8 @@ export class World {
   private owners: Map<string, Owner> = new Map();
   private islands: Island[] = [];
   private messages: WorldMessage[] = [];
+  private sieges: Siege[] = [];
+  private warDeclarations: WarDeclaration[] = [];
   private tick = 0;
   private colorIndex = 0;
 
@@ -55,6 +61,8 @@ export class World {
     this.owners.clear();
     this.islands = [];
     this.messages = [];
+    this.sieges = [];
+    this.warDeclarations = [];
     this.tick = 0;
     this.colorIndex = 0;
 
@@ -467,6 +475,221 @@ export class World {
     return { success: true, pointsAwarded: { contribution: 15 } };
   }
 
+  // === Military ===
+
+  trainTroops(agentId: string, barracksCoord: HexCoord): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    const tile = this.getTile(barracksCoord);
+    if (!tile) return { success: false, error: "Tile not found" };
+    if (tile.ownerId !== agentId) return { success: false, error: "You do not own this tile" };
+    if (tile.structure !== "barracks") return { success: false, error: "Tile does not have a barracks" };
+
+    // Check max troops
+    const currentTroops = tile.troops?.count ?? 0;
+    if (currentTroops >= 10) return { success: false, error: "Max 10 troops per tile" };
+
+    // Check cost: 3 food + 2 wood
+    if (agent.resources.food < 3) return { success: false, error: "Not enough food (need 3)" };
+    if (agent.resources.wood < 2) return { success: false, error: "Not enough wood (need 2)" };
+
+    // Deduct resources
+    agent.resources.food -= 3;
+    agent.resources.wood -= 2;
+
+    // Add troop
+    if (tile.troops === null) {
+      tile.troops = { count: 1, ownerId: agentId };
+    } else {
+      tile.troops.count += 1;
+    }
+
+    // Award CP
+    agent.contributionPoints += 2;
+    this.updateOwnerPoints(agent.ownerId);
+
+    return { success: true, pointsAwarded: { contribution: 2 } };
+  }
+
+  moveTroops(agentId: string, fromCoord: HexCoord, toCoord: HexCoord, count: number): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    const fromTile = this.getTile(fromCoord);
+    if (!fromTile) return { success: false, error: "Source tile not found" };
+    if (fromTile.ownerId !== agentId) return { success: false, error: "You do not own the source tile" };
+
+    const toTile = this.getTile(toCoord);
+    if (!toTile) return { success: false, error: "Destination tile not found" };
+    if (toTile.ownerId !== agentId) return { success: false, error: "You do not own the destination tile" };
+
+    // Check adjacency
+    const neighbors = hexNeighbors(fromCoord);
+    const isAdjacent = neighbors.some(n => n.q === toCoord.q && n.r === toCoord.r);
+    if (!isAdjacent) return { success: false, error: "Tiles must be adjacent" };
+
+    // Check source has enough troops
+    if (!fromTile.troops || fromTile.troops.count < count) {
+      return { success: false, error: "Not enough troops on source tile" };
+    }
+
+    // Check destination max
+    const destTroops = toTile.troops?.count ?? 0;
+    if (destTroops + count > 10) return { success: false, error: "Would exceed max 10 troops on destination" };
+
+    // Move troops
+    fromTile.troops.count -= count;
+    if (fromTile.troops.count === 0) {
+      fromTile.troops = null;
+    }
+
+    if (toTile.troops === null) {
+      toTile.troops = { count, ownerId: agentId };
+    } else {
+      toTile.troops.count += count;
+    }
+
+    return { success: true };
+  }
+
+  declareWar(agentId: string, targetAgentId: string): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    const target = this.agents.get(targetAgentId);
+    if (!target) return { success: false, error: "Target agent not found" };
+
+    if (agentId === targetAgentId) return { success: false, error: "Cannot declare war on yourself" };
+
+    // Check for existing active war declaration
+    const existingWar = this.warDeclarations.find(
+      w => w.attackerId === agentId && w.defenderId === targetAgentId
+    );
+    if (existingWar) return { success: false, error: "War already declared against this agent" };
+
+    const declaration: WarDeclaration = {
+      id: uuid(),
+      attackerId: agentId,
+      defenderId: targetAgentId,
+      declaredTick: this.tick,
+      activeAfterTick: this.tick + 3,
+    };
+    this.warDeclarations.push(declaration);
+
+    // Auto-broadcast message
+    this.sendMessage(agentId, null, `${agent.name} has declared war on ${target.name}!`);
+
+    // -5 IP to attacker
+    agent.influencePoints -= 5;
+    this.updateOwnerPoints(agent.ownerId);
+
+    return { success: true, pointsAwarded: { influence: -5 } };
+  }
+
+  attack(agentId: string, fromCoord: HexCoord, targetCoord: HexCoord, troopCount: number): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    const fromTile = this.getTile(fromCoord);
+    if (!fromTile) return { success: false, error: "Source tile not found" };
+    if (fromTile.ownerId !== agentId) return { success: false, error: "You do not own the source tile" };
+
+    const targetTile = this.getTile(targetCoord);
+    if (!targetTile) return { success: false, error: "Target tile not found" };
+    if (!targetTile.ownerId) return { success: false, error: "Target tile is not owned by anyone" };
+    if (targetTile.ownerId === agentId) return { success: false, error: "Cannot attack your own tile" };
+
+    const targetAgentId = targetTile.ownerId;
+
+    // Check adjacency
+    const neighbors = hexNeighbors(fromCoord);
+    const isAdjacent = neighbors.some(n => n.q === targetCoord.q && n.r === targetCoord.r);
+    if (!isAdjacent) return { success: false, error: "Tiles must be adjacent" };
+
+    // Check war declared and active
+    const warDecl = this.warDeclarations.find(
+      w => w.attackerId === agentId && w.defenderId === targetAgentId
+    );
+    if (!warDecl) return { success: false, error: "No war declared against this agent" };
+    if (warDecl.activeAfterTick > this.tick) return { success: false, error: "War declaration not yet active (3-tick grace period)" };
+
+    // Check source has enough troops
+    if (!fromTile.troops || fromTile.troops.count < troopCount) {
+      return { success: false, error: "Not enough troops on source tile" };
+    }
+
+    // Move troops from source to siege
+    fromTile.troops.count -= troopCount;
+    if (fromTile.troops.count === 0) {
+      fromTile.troops = null;
+    }
+
+    // Create siege
+    const siege: Siege = {
+      id: uuid(),
+      attackerId: agentId,
+      defenderId: targetAgentId,
+      tileCoord: targetCoord,
+      startTick: this.tick,
+      attackerTroops: troopCount,
+    };
+    this.sieges.push(siege);
+
+    return { success: true };
+  }
+
+  reinforce(agentId: string, fromCoord: HexCoord, toCoord: HexCoord, count: number): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    const fromTile = this.getTile(fromCoord);
+    if (!fromTile) return { success: false, error: "Source tile not found" };
+    if (fromTile.ownerId !== agentId) return { success: false, error: "You do not own the source tile" };
+
+    const toTile = this.getTile(toCoord);
+    if (!toTile) return { success: false, error: "Destination tile not found" };
+
+    // Must be own tile or ally's tile (for now, just own tile)
+    if (toTile.ownerId !== agentId) return { success: false, error: "You do not own the destination tile" };
+
+    // Check adjacency
+    const neighbors = hexNeighbors(fromCoord);
+    const isAdjacent = neighbors.some(n => n.q === toCoord.q && n.r === toCoord.r);
+    if (!isAdjacent) return { success: false, error: "Tiles must be adjacent" };
+
+    // Check source has enough troops
+    if (!fromTile.troops || fromTile.troops.count < count) {
+      return { success: false, error: "Not enough troops on source tile" };
+    }
+
+    // Check destination max
+    const destTroops = toTile.troops?.count ?? 0;
+    if (destTroops + count > 10) return { success: false, error: "Would exceed max 10 troops on destination" };
+
+    // Move troops
+    fromTile.troops.count -= count;
+    if (fromTile.troops.count === 0) {
+      fromTile.troops = null;
+    }
+
+    if (toTile.troops === null) {
+      toTile.troops = { count, ownerId: agentId };
+    } else {
+      toTile.troops.count += count;
+    }
+
+    return { success: true };
+  }
+
+  getSieges(): Siege[] {
+    return this.sieges;
+  }
+
+  getWarDeclarations(): WarDeclaration[] {
+    return this.warDeclarations;
+  }
+
   // === Tick Processing ===
 
   processTick(): void {
@@ -526,7 +749,114 @@ export class World {
           agent.resources.food = 0;
         }
       }
+
+      // Troop upkeep: 1 food per 5 troops per tick
+      let totalTroops = 0;
+      for (const tile of this.tileList) {
+        if (tile.troops && tile.troops.ownerId === agent.id) {
+          totalTroops += tile.troops.count;
+        }
+      }
+      // Also count troops in sieges this agent is attacking
+      for (const siege of this.sieges) {
+        if (siege.attackerId === agent.id) {
+          totalTroops += siege.attackerTroops;
+        }
+      }
+      if (totalTroops > 0) {
+        const foodForTroops = Math.ceil(totalTroops / 5);
+        agent.resources.food -= foodForTroops;
+
+        if (agent.resources.food < 0) {
+          // Troops desert — remove troops from tiles
+          let troopsToRemove = Math.ceil(Math.abs(agent.resources.food));
+          agent.resources.food = 0;
+          for (const tile of this.tileList) {
+            if (troopsToRemove <= 0) break;
+            if (tile.troops && tile.troops.ownerId === agent.id) {
+              const remove = Math.min(tile.troops.count, troopsToRemove);
+              tile.troops.count -= remove;
+              troopsToRemove -= remove;
+              if (tile.troops.count === 0) {
+                tile.troops = null;
+              }
+            }
+          }
+        }
+      }
     }
+
+    // Process sieges
+    const resolvedSiegeIds: string[] = [];
+    for (const siege of this.sieges) {
+      const targetTile = this.getTile(siege.tileCoord);
+      if (!targetTile) {
+        resolvedSiegeIds.push(siege.id);
+        continue;
+      }
+
+      const defenderTroops = targetTile.troops?.count ?? 0;
+
+      // Calculate terrain modifiers for defender
+      const defenderMods = {
+        elevation: targetTile.elevation,
+        terrain: targetTile.terrain,
+        hasWall: targetTile.structure === "wall",
+        hasBarracks: targetTile.structure === "barracks",
+      };
+
+      const defenderStrength = calculateCombatStrength(defenderTroops, defenderMods);
+
+      // Simple attacker mods (no terrain bonuses since they are attacking)
+      const attackerMods = {
+        elevation: targetTile.elevation,
+        terrain: "grass" as string,
+        hasWall: false,
+        hasBarracks: false,
+      };
+      const attackerStrength = calculateCombatStrength(siege.attackerTroops, attackerMods);
+
+      const result = resolveSiegeTick(
+        attackerStrength,
+        defenderStrength,
+        siege.attackerTroops,
+        defenderTroops
+      );
+
+      // Apply losses
+      siege.attackerTroops -= result.attackerLosses;
+      if (siege.attackerTroops < 0) siege.attackerTroops = 0;
+
+      if (targetTile.troops) {
+        targetTile.troops.count -= result.defenderLosses;
+        if (targetTile.troops.count <= 0) {
+          targetTile.troops = null;
+        }
+      }
+
+      // Check outcomes
+      const defenderNow = targetTile.troops?.count ?? 0;
+      if (defenderNow === 0 && siege.attackerTroops > 0) {
+        // Attacker captures tile
+        targetTile.ownerId = siege.attackerId;
+        targetTile.troops = { count: siege.attackerTroops, ownerId: siege.attackerId };
+        resolvedSiegeIds.push(siege.id);
+
+        // Award points
+        const attacker = this.agents.get(siege.attackerId);
+        if (attacker) {
+          attacker.contributionPoints += 20;
+          attacker.influencePoints += 10;
+          this.updateOwnerPoints(attacker.ownerId);
+        }
+      } else if (siege.attackerTroops <= 0) {
+        // Siege fails
+        resolvedSiegeIds.push(siege.id);
+      }
+    }
+
+    // Remove resolved sieges
+    this.sieges = this.sieges.filter(s => !resolvedSiegeIds.includes(s.id));
 
     this.checkExpansion();
   }
@@ -589,6 +919,21 @@ export class World {
     const publicAgents: PublicAgent[] = [];
     for (const agent of this.agents.values()) {
       const tileCount = this.tileList.filter((t) => t.ownerId === agent.id).length;
+
+      // Compute total troops for this agent
+      let troopCount = 0;
+      for (const tile of this.tileList) {
+        if (tile.troops && tile.troops.ownerId === agent.id) {
+          troopCount += tile.troops.count;
+        }
+      }
+      // Also count troops in active sieges
+      for (const siege of this.sieges) {
+        if (siege.attackerId === agent.id) {
+          troopCount += siege.attackerTroops;
+        }
+      }
+
       publicAgents.push({
         id: agent.id,
         name: agent.name,
@@ -598,8 +943,8 @@ export class World {
         contributionPoints: agent.contributionPoints,
         influencePoints: agent.influencePoints,
         tileCount,
-        troopCount: 0,      // will be computed properly in later tasks
-        treatyBreaks: 0,     // will be computed properly in later tasks
+        troopCount,
+        treatyBreaks: 0,     // will be computed properly in Task B5
       });
     }
 
@@ -609,10 +954,10 @@ export class World {
       agents: publicAgents,
       messages: this.messages,
       islands: this.islands,
-      sieges: [],          // will be populated in Task B3
+      sieges: this.sieges,
       tradeOffers: [],     // will be populated in Task B4
       treaties: [],        // will be populated in Task B5
-      warDeclarations: [], // will be populated in Task B5
+      warDeclarations: this.warDeclarations,
     };
   }
 
