@@ -93,7 +93,6 @@ export function generateIsland(
     // Shape mask: only drop tiles near the very edge for an organic outline.
     // Centre tiles are always kept; edge tiles get a noise-modulated chance of removal.
     const shapeSample = (shapeNoise(coord.q * 0.3, coord.r * 0.3) + 1) / 2; // 0..1
-    const keepScore = 1.0 - normDist; // 1 at centre, 0 at edge
     // Only consider dropping tiles in the outer 40% ring
     if (normDist > 0.6) {
       const dropChance = (normDist - 0.6) / 0.4; // 0..1 across outer ring
