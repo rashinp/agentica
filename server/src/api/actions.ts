@@ -38,6 +38,17 @@ export function createActionsRouter(world: World): Router {
     res.status(result.success ? 200 : 400).json(result);
   });
 
+  router.post("/demolish", (req: Request, res: Response) => {
+    const agent = (req as any).agent;
+    const { q, r } = req.body;
+    if (q === undefined || r === undefined) {
+      res.status(400).json({ error: "q and r coordinates required" });
+      return;
+    }
+    const result = world.demolish(agent.id, { q, r });
+    res.status(result.success ? 200 : 400).json(result);
+  });
+
   // Check land price before claiming
   router.get("/claim-cost", (req: Request, res: Response) => {
     const agent = (req as any).agent;

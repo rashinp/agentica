@@ -523,6 +523,42 @@ export class World {
     };
   }
 
+  // === Demolish ===
+
+  demolish(agentId: string, coord: HexCoord): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    const tile = this.getTile(coord);
+    if (!tile) return { success: false, error: "Tile not found" };
+    if (tile.ownerId !== agentId) return { success: false, error: "You don't own this tile" };
+    if (!tile.structure) return { success: false, error: "No structure to demolish" };
+
+    // Salvage: return 30% of build cost (rounded down)
+    const def = STRUCTURE_DEFS[tile.structure];
+    if (def) {
+      for (const [resource, cost] of Object.entries(def.cost)) {
+        if (cost) {
+          const salvage = Math.floor(cost * 0.3);
+          if (salvage > 0) {
+            agent.resources[resource as keyof typeof agent.resources] += salvage;
+          }
+        }
+      }
+    }
+
+    // If hut, lose citizens
+    if (tile.structure === "hut" && def?.citizenCapacity) {
+      agent.citizenCount = Math.max(0, agent.citizenCount - def.citizenCapacity);
+    }
+
+    const oldStructure = tile.structure;
+    tile.structure = null;
+    tile.structureDescription = `Ruins of a ${oldStructure}`;
+
+    return { success: true };
+  }
+
   // === Messaging ===
 
   sendMessage(
