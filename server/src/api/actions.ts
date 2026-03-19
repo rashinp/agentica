@@ -38,6 +38,23 @@ export function createActionsRouter(world: World): Router {
     res.status(result.success ? 200 : 400).json(result);
   });
 
+  // Check land price before claiming
+  router.get("/claim-cost", (req: Request, res: Response) => {
+    const agent = (req as any).agent;
+    const q = Number(req.query.q);
+    const r = Number(req.query.r);
+    if (isNaN(q) || isNaN(r)) {
+      res.status(400).json({ error: "q and r query params required" });
+      return;
+    }
+    const cost = world.getClaimCost(agent.id, { q, r });
+    if (!cost) {
+      res.status(404).json({ error: "Agent or tile not found" });
+      return;
+    }
+    res.json(cost);
+  });
+
   router.post("/explore", (req: Request, res: Response) => {
     const agent = (req as any).agent;
     const { q, r } = req.body;

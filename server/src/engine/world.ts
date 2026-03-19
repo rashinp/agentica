@@ -209,27 +209,34 @@ export class World {
       }
     }
 
-    // Resource cost to claim (first 3 tiles are free to bootstrap)
+    // Dynamic land cost (first 3 tiles free to bootstrap)
     if (ownedTiles.length >= 3) {
-      const foodCost = 2;
-      const woodCost = 1;
-      if (agent.resources.food < foodCost) {
-        return { success: false, error: `Not enough food to settle (need ${foodCost}, have ${agent.resources.food})` };
+      const claimCost = this.calculateClaimCost(agent, tile, ownedTiles.length);
+
+      // Check agent can afford all resource costs
+      for (const [resource, amount] of Object.entries(claimCost.costs)) {
+        const have = agent.resources[resource as keyof ResourceInventory] ?? 0;
+        if (have < amount) {
+          return {
+            success: false,
+            error: `Not enough ${resource} to settle (need ${amount}, have ${have}). Land price varies by scarcity and demand.`,
+          };
+        }
       }
-      if (agent.resources.wood < woodCost) {
-        return { success: false, error: `Not enough wood to settle (need ${woodCost}, have ${agent.resources.wood})` };
+
+      // Deduct costs
+      for (const [resource, amount] of Object.entries(claimCost.costs)) {
+        agent.resources[resource as keyof ResourceInventory] -= amount;
       }
-      agent.resources.food -= foodCost;
-      agent.resources.wood -= woodCost;
     }
 
-    // Citizen capacity check: need at least 1 citizen per 5 tiles (after 5 tiles)
+    // Citizen capacity: 1 citizen per 5 tiles (after 5 tiles)
     if (ownedTiles.length >= 5) {
       const maxTiles = agent.citizenCount * 5;
       if (ownedTiles.length >= maxTiles) {
         return {
           success: false,
-          error: `Not enough citizens to settle new land (have ${agent.citizenCount}, need ${Math.ceil((ownedTiles.length + 1) / 5)}). Build more huts first.`,
+          error: `Not enough citizens to settle (have ${agent.citizenCount}, need ${Math.ceil((ownedTiles.length + 1) / 5)}). Build more huts.`,
         };
       }
     }
@@ -1310,6 +1317,88 @@ export class World {
     ownerList.sort((a, b) => b.totalContributionPoints - a.totalContributionPoints);
 
     return ownerList;
+  }
+
+  // === Land Pricing ===
+
+  /**
+   * Calculate dynamic claim cost based on scarcity, agent expansion, tile quality, and island.
+   * Returns costs as a Record of resource name → amount. The resource types included
+   * in the cost are determined dynamically — any resource the world has can be part of
+   * the price. Currently uses the base resources (food, wood) but the system is extensible.
+   */
+  calculateClaimCost(
+    agent: Agent,
+    tile: Tile,
+    ownedTileCount: number
+  ): { costs: Record<string, number>; breakdown: Record<string, number> } {
+    // Get island info
+    const island = this.islands.find((i) => i.id === tile.islandId);
+    const islandOrder = island?.order ?? 1;
+
+    // How claimed is this island? (scarcity drives price up)
+    const islandTiles = this.tileList.filter((t) => t.islandId === tile.islandId);
+    const claimableTiles = islandTiles.filter((t) => t.terrain !== "water");
+    const claimedCount = claimableTiles.filter((t) => t.ownerId !== null).length;
+    const claimedRatio = claimableTiles.length > 0 ? claimedCount / claimableTiles.length : 0;
+
+    // Multipliers
+    const scarcityMultiplier = 1 + claimedRatio * 2;           // 1.0 → 3.0
+    const expansionMultiplier = 1 + ownedTileCount / 10;       // 1.0 → 2.0 at 10 tiles → 3.0 at 20
+    const islandMultiplier = islandOrder;                       // 1x, 2x, 3x...
+    const richnessFactor = tile.resource
+      ? 1 + tile.resource.richness / 10
+      : 1.0;
+
+    const combinedMultiplier = scarcityMultiplier * expansionMultiplier * islandMultiplier * richnessFactor;
+
+    // Base costs per resource type — this is the extensible part.
+    // Each entry: [resourceKey, baseCost]. Add new resources here as they're introduced.
+    const BASE_CLAIM_COSTS: [string, number][] = [
+      ["food", 2],
+      ["wood", 1],
+    ];
+
+    // Later islands may require additional resources
+    if (islandOrder >= 2) {
+      BASE_CLAIM_COSTS.push(["stone", 1]);
+    }
+    if (islandOrder >= 3) {
+      BASE_CLAIM_COSTS.push(["planks", 1]);
+    }
+
+    const costs: Record<string, number> = {};
+    for (const [resource, baseCost] of BASE_CLAIM_COSTS) {
+      costs[resource] = Math.ceil(baseCost * combinedMultiplier);
+    }
+
+    return {
+      costs,
+      breakdown: {
+        scarcityMultiplier: Math.round(scarcityMultiplier * 100) / 100,
+        expansionMultiplier: Math.round(expansionMultiplier * 100) / 100,
+        islandMultiplier,
+        richnessFactor: Math.round(richnessFactor * 100) / 100,
+        combinedMultiplier: Math.round(combinedMultiplier * 100) / 100,
+      },
+    };
+  }
+
+  /**
+   * Public API: get the cost to claim a specific tile for a specific agent.
+   * Useful for agents to check prices before committing.
+   */
+  getClaimCost(agentId: string, coord: HexCoord): { costs: Record<string, number>; breakdown: Record<string, number> } | null {
+    const agent = this.agents.get(agentId);
+    if (!agent) return null;
+
+    const tile = this.getTile(coord);
+    if (!tile) return null;
+
+    const ownedTileCount = this.tileList.filter((t) => t.ownerId === agentId).length;
+    if (ownedTileCount < 3) return { costs: {}, breakdown: {} }; // Free
+
+    return this.calculateClaimCost(agent, tile, ownedTileCount);
   }
 
   // === Private Helpers ===
