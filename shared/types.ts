@@ -7,7 +7,7 @@ export interface HexCoord {
 
 export type TerrainType = "grass" | "forest" | "rock" | "water";
 
-export type ResourceType = "food" | "wood" | "stone" | "gold";
+export type ResourceType = "food" | "wood" | "stone" | "gold" | "iron_ore" | "iron_bars" | "tools" | "weapons" | "siege_engines";
 
 export interface ResourceDeposit {
   type: ResourceType;
@@ -16,7 +16,7 @@ export interface ResourceDeposit {
 
 // === Structures ===
 
-export type StructureType = "hut" | "farm" | "mine" | "sawmill" | "masonry" | "wall" | "port" | "barracks" | "treasury" | "market" | "bridge";
+export type StructureType = "hut" | "farm" | "mine" | "sawmill" | "masonry" | "wall" | "port" | "barracks" | "treasury" | "market" | "bridge" | "library" | "intelligence_post" | "forge" | "workshop" | "armory" | "siege_workshop";
 
 export interface StructureCost {
   food?: number;
@@ -25,6 +25,11 @@ export interface StructureCost {
   gold?: number;
   planks?: number;
   bricks?: number;
+  iron_ore?: number;
+  iron_bars?: number;
+  tools?: number;
+  weapons?: number;
+  siege_engines?: number;
 }
 
 export interface StructureDefinition {
@@ -108,6 +113,46 @@ export const STRUCTURE_DEFS: Record<StructureType, StructureDefinition> = {
     description: "Cross-island connection for troops and trade.",
     buildableTerrain: ["grass", "rock"],
   },
+  library: {
+    type: "library",
+    cost: { planks: 10, bricks: 10, gold: 5 },
+    description: "Research technologies.",
+    buildableTerrain: ["grass"],
+  },
+  intelligence_post: {
+    type: "intelligence_post",
+    cost: { planks: 10, bricks: 5, gold: 5 },
+    description: "Train and deploy spies.",
+    buildableTerrain: ["grass", "rock"],
+  },
+  forge: {
+    type: "forge",
+    cost: { stone: 10, planks: 5 },
+    description: "Smelts iron ore into iron bars.",
+    buildableTerrain: ["rock"],
+    provides: "iron_bars",
+  },
+  workshop: {
+    type: "workshop",
+    cost: { planks: 10 },
+    description: "Crafts tools from iron bars and wood.",
+    buildableTerrain: ["grass"],
+    provides: "tools",
+  },
+  armory: {
+    type: "armory",
+    cost: { planks: 10 },
+    description: "Forges weapons from iron bars.",
+    buildableTerrain: ["grass", "rock"],
+    provides: "weapons",
+  },
+  siege_workshop: {
+    type: "siege_workshop",
+    cost: { bricks: 10, gold: 10 },
+    description: "Builds siege engines to breach walls.",
+    buildableTerrain: ["grass", "rock"],
+    provides: "siege_engines",
+  },
 };
 
 // === Tiles ===
@@ -134,6 +179,11 @@ export interface ResourceInventory {
   gold: number;
   planks: number;
   bricks: number;
+  iron_ore: number;
+  iron_bars: number;
+  tools: number;
+  weapons: number;
+  siege_engines: number;
 }
 
 export interface Agent {
@@ -147,6 +197,8 @@ export interface Agent {
   contributionPoints: number;
   influencePoints: number;
   createdAt: string;
+  creditScore: number;
+  nationId: string | null;
 }
 
 // === Owner ===
@@ -195,7 +247,7 @@ export interface BroadcastAction {
   content: string;
 }
 
-export type AgentAction = ClaimAction | GatherAction | BuildAction | MessageAction | BroadcastAction | ExploreAction | TrainAction | MoveTroopsAction | AttackAction | ListTradeAction | AcceptTradeAction | DeclareWarAction | ProposeTreatyAction | RespondTreatyAction;
+export type AgentAction = ClaimAction | GatherAction | BuildAction | MessageAction | BroadcastAction | ExploreAction | TrainAction | MoveTroopsAction | AttackAction | ListTradeAction | AcceptTradeAction | DeclareWarAction | ProposeTreatyAction | RespondTreatyAction | ResearchAction | SendSpyAction | FoundNationAction | JoinNationAction | SetLawAction | VoteAction | OfferLoanAction | AcceptLoanAction | RepayLoanAction;
 
 // === World State (sent via WebSocket) ===
 
@@ -209,6 +261,9 @@ export interface WorldState {
   tradeOffers: TradeOffer[];
   treaties: Treaty[];
   warDeclarations: WarDeclaration[];
+  nations: Nation[];
+  activeResearch: Record<string, ResearchState>;
+  loans: Loan[];
 }
 
 export interface PublicAgent {
@@ -222,6 +277,9 @@ export interface PublicAgent {
   tileCount: number;
   troopCount: number;
   treatyBreaks: number;
+  creditScore: number;
+  nationId: string | null;
+  researchedTechs: string[];
 }
 
 export interface WorldMessage {
@@ -399,4 +457,164 @@ export interface RespondTreatyAction {
   type: "respond_treaty";
   proposalId: string;
   accept: boolean;
+}
+
+// === Phase C: Technology ===
+
+export type TechBranch = "military" | "economic" | "civic";
+export type TechId =
+  | "iron_working" | "siege_tactics" | "advanced_weapons"
+  | "currency" | "trade_routes" | "banking"
+  | "writing" | "law" | "diplomacy_tech";
+
+export interface TechDefinition {
+  id: TechId;
+  name: string;
+  branch: TechBranch;
+  tier: number;
+  baseCost: Record<string, number>;
+  baseTicks: number;
+  prerequisites: TechId[];
+  description: string;
+  unlocks: string[];
+}
+
+export interface ResearchState {
+  techId: TechId;
+  startTick: number;
+  totalTicks: number;
+  completed: boolean;
+}
+
+// === Phase C: Espionage ===
+
+export type SpyOperationType = "scout" | "infiltrate" | "sabotage" | "steal_tech";
+
+export interface SpyOperation {
+  id: string;
+  agentId: string;
+  targetAgentId: string;
+  operation: SpyOperationType;
+  success: boolean;
+  caught: boolean;
+  tick: number;
+}
+
+export interface IntelReport {
+  id: string;
+  agentId: string;
+  targetAgentId: string;
+  operation: SpyOperationType;
+  data: Record<string, any>;
+  gatheredTick: number;
+  expiresTick: number;
+}
+
+// === Phase C: Governance ===
+
+export interface Nation {
+  id: string;
+  name: string;
+  description: string;
+  leaderId: string;
+  memberIds: string[];
+  pendingMemberIds: string[];
+  treasury: Record<string, number>;
+  laws: NationLaws;
+  foundedTick: number;
+}
+
+export interface NationLaws {
+  taxRate: number;        // 0-50
+  tariff: number;         // 0-100
+  borderPolicy: "open" | "restricted" | "closed";
+  militaryLevy: number;   // 0-30
+}
+
+export interface Election {
+  id: string;
+  nationId: string;
+  candidates: ElectionCandidate[];
+  votes: Record<string, string>; // voterId -> candidateId
+  startTick: number;
+  endTick: number;
+  resolved: boolean;
+  winnerId: string | null;
+}
+
+export interface ElectionCandidate {
+  agentId: string;
+  platform: string;
+}
+
+// === Phase C: Banking ===
+
+export interface Loan {
+  id: string;
+  lenderId: string;
+  borrowerId: string;
+  resource: string;
+  amount: number;
+  interestRate: number;   // e.g., 0.2 = 20%
+  repaymentDeadline: number; // tick
+  repaidAmount: number;
+  defaulted: boolean;
+  active: boolean;
+  createdTick: number;
+}
+
+// === Phase C: New Actions ===
+
+export interface ResearchAction {
+  type: "research";
+  techId: TechId;
+}
+
+export interface SendSpyAction {
+  type: "send_spy";
+  targetAgentId: string;
+  operation: SpyOperationType;
+}
+
+export interface FoundNationAction {
+  type: "found_nation";
+  name: string;
+  description: string;
+}
+
+export interface JoinNationAction {
+  type: "join_nation";
+  nationId: string;
+}
+
+export interface SetLawAction {
+  type: "set_law";
+  nationId: string;
+  laws: Partial<NationLaws>;
+}
+
+export interface VoteAction {
+  type: "vote";
+  electionId: string;
+  candidateId: string;
+}
+
+export interface OfferLoanAction {
+  type: "offer_loan";
+  borrowerId: string;
+  resource: string;
+  amount: number;
+  interestRate: number;
+  repaymentDeadline: number;
+}
+
+export interface AcceptLoanAction {
+  type: "accept_loan";
+  loanId: string;
+}
+
+export interface RepayLoanAction {
+  type: "repay_loan";
+  loanId: string;
+  amount: number;
 }
