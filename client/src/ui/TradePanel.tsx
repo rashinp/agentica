@@ -6,15 +6,16 @@ interface TradePanelProps {
 
 export function TradePanel({ worldState }: TradePanelProps) {
   const offers = worldState.tradeOffers || [];
-  if (offers.length === 0) return null;
 
   return (
     <div style={{
-      position: "absolute", bottom: 16, right: 320, color: "white", fontFamily: "monospace",
-      fontSize: 11, background: "rgba(0,0,0,0.7)", padding: 12, borderRadius: 8,
-      maxWidth: 280, maxHeight: 200, overflowY: "auto",
+      color: "white", fontFamily: "monospace",
+      fontSize: 11, maxHeight: 360, overflowY: "auto",
     }}>
       <div style={{ fontWeight: "bold", marginBottom: 6, color: "#f59e0b" }}>MARKET</div>
+      {offers.length === 0 && (
+        <div style={{ color: "#64748b", fontSize: 10 }}>No trade offers listed.</div>
+      )}
       {offers.map(o => (
         <div key={o.id} style={{ marginBottom: 4 }}>
           <span style={{ color: "#4ade80" }}>{o.sellerName}</span>

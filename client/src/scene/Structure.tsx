@@ -251,6 +251,235 @@ export function Structure({ type, q, r, elevation, color }: StructureProps) {
           </mesh>
         </group>
       );
+    case "library":
+      return (
+        <group position={[wx, baseY, wz]}>
+          {/* Main building - warm stone */}
+          <mesh position={[0, 0.25, 0]} castShadow>
+            <boxGeometry args={[0.6, 0.5, 0.5]} />
+            <meshStandardMaterial color="#c2b280" roughness={0.7} flatShading />
+          </mesh>
+          {/* Dome roof - gold tint hemisphere */}
+          <mesh position={[0, 0.55, 0]} castShadow>
+            <sphereGeometry args={[0.28, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            <meshStandardMaterial color="#b8860b" roughness={0.4} flatShading />
+          </mesh>
+          {/* Book stack - 3 thin stacked boxes on right side */}
+          <mesh position={[0.35, 0.08, 0.1]} castShadow>
+            <boxGeometry args={[0.1, 0.03, 0.12]} />
+            <meshStandardMaterial color="#7c2d12" roughness={0.8} flatShading />
+          </mesh>
+          <mesh position={[0.35, 0.12, 0.1]} castShadow>
+            <boxGeometry args={[0.12, 0.03, 0.1]} />
+            <meshStandardMaterial color="#1e3a5f" roughness={0.8} flatShading />
+          </mesh>
+          <mesh position={[0.35, 0.16, 0.1]} castShadow>
+            <boxGeometry args={[0.09, 0.03, 0.11]} />
+            <meshStandardMaterial color="#365314" roughness={0.8} flatShading />
+          </mesh>
+          {/* Open book on pedestal at entrance */}
+          <mesh position={[0, 0.06, 0.3]} castShadow>
+            <cylinderGeometry args={[0.04, 0.04, 0.12, 6]} />
+            <meshStandardMaterial color="#a8a29e" roughness={0.7} flatShading />
+          </mesh>
+          <mesh position={[-0.03, 0.14, 0.3]} rotation={[0, 0, -0.2]} castShadow>
+            <boxGeometry args={[0.08, 0.01, 0.06]} />
+            <meshStandardMaterial color="#fef3c7" roughness={0.6} flatShading />
+          </mesh>
+          <mesh position={[0.03, 0.14, 0.3]} rotation={[0, 0, 0.2]} castShadow>
+            <boxGeometry args={[0.08, 0.01, 0.06]} />
+            <meshStandardMaterial color="#fef3c7" roughness={0.6} flatShading />
+          </mesh>
+        </group>
+      );
+    case "intelligence_post":
+      return (
+        <group position={[wx, baseY, wz]}>
+          {/* Tall narrow tower - dark stone */}
+          <mesh position={[0, 0.4, 0]} castShadow>
+            <boxGeometry args={[0.3, 0.8, 0.3]} />
+            <meshStandardMaterial color="#374151" roughness={0.8} flatShading />
+          </mesh>
+          {/* Pointed roof - dark cone */}
+          <mesh position={[0, 0.9, 0]} castShadow>
+            <coneGeometry args={[0.22, 0.35, 4]} />
+            <meshStandardMaterial color="#1f2937" roughness={0.9} flatShading />
+          </mesh>
+          {/* Window slits - thin bright rectangles */}
+          <mesh position={[0, 0.55, 0.155]}>
+            <boxGeometry args={[0.04, 0.1, 0.01]} />
+            <meshStandardMaterial color="#fbbf24" emissive="#fbbf24" emissiveIntensity={0.3} flatShading />
+          </mesh>
+          <mesh position={[0, 0.35, 0.155]}>
+            <boxGeometry args={[0.04, 0.1, 0.01]} />
+            <meshStandardMaterial color="#fbbf24" emissive="#fbbf24" emissiveIntensity={0.3} flatShading />
+          </mesh>
+          <mesh position={[0.155, 0.45, 0]}>
+            <boxGeometry args={[0.01, 0.1, 0.04]} />
+            <meshStandardMaterial color="#fbbf24" emissive="#fbbf24" emissiveIntensity={0.3} flatShading />
+          </mesh>
+          {/* Observation platform - wider flat box near top */}
+          <mesh position={[0, 0.72, 0]} castShadow>
+            <boxGeometry args={[0.4, 0.04, 0.4]} />
+            <meshStandardMaterial color="#4b5563" roughness={0.8} flatShading />
+          </mesh>
+        </group>
+      );
+    case "forge":
+      return (
+        <group position={[wx, baseY, wz]}>
+          {/* Stone furnace body */}
+          <mesh position={[0, 0.25, 0]} castShadow>
+            <boxGeometry args={[0.5, 0.5, 0.5]} />
+            <meshStandardMaterial color="#44403c" roughness={0.9} flatShading />
+          </mesh>
+          {/* Tall chimney on back side */}
+          <mesh position={[-0.15, 0.55, -0.2]} castShadow>
+            <cylinderGeometry args={[0.06, 0.08, 0.6, 6]} />
+            <meshStandardMaterial color="#292524" roughness={0.9} flatShading />
+          </mesh>
+          {/* Glowing opening on front */}
+          <mesh position={[0, 0.18, 0.255]}>
+            <boxGeometry args={[0.18, 0.15, 0.02]} />
+            <meshStandardMaterial color="#f97316" emissive="#f97316" emissiveIntensity={0.5} flatShading />
+          </mesh>
+          {/* Anvil beside - base */}
+          <mesh position={[0.35, 0.06, 0.15]} castShadow>
+            <boxGeometry args={[0.12, 0.12, 0.1]} />
+            <meshStandardMaterial color="#1c1917" roughness={0.8} flatShading />
+          </mesh>
+          {/* Anvil - top (wider) */}
+          <mesh position={[0.35, 0.14, 0.15]} castShadow>
+            <boxGeometry args={[0.18, 0.04, 0.12]} />
+            <meshStandardMaterial color="#292524" roughness={0.7} flatShading />
+          </mesh>
+        </group>
+      );
+    case "workshop":
+      return (
+        <group position={[wx, baseY, wz]}>
+          {/* 4 poles at corners */}
+          {[[-0.3, 0.2, -0.25], [-0.3, 0.2, 0.25], [0.3, 0.2, -0.25], [0.3, 0.2, 0.25]].map(([x, y, z], i) => (
+            <mesh key={i} position={[x, y, z]} castShadow>
+              <cylinderGeometry args={[0.025, 0.025, 0.4, 4]} />
+              <meshStandardMaterial color="#92400e" roughness={0.9} flatShading />
+            </mesh>
+          ))}
+          {/* Flat roof */}
+          <mesh position={[0, 0.42, 0]} castShadow>
+            <boxGeometry args={[0.7, 0.03, 0.6]} />
+            <meshStandardMaterial color="#92400e" roughness={0.8} flatShading />
+          </mesh>
+          {/* Workbench - long table */}
+          <mesh position={[0, 0.14, 0]} castShadow>
+            <boxGeometry args={[0.55, 0.08, 0.3]} />
+            <meshStandardMaterial color="#d6d3d1" roughness={0.7} flatShading />
+          </mesh>
+          {/* Table legs */}
+          {[[-0.22, 0.05, -0.1], [-0.22, 0.05, 0.1], [0.22, 0.05, -0.1], [0.22, 0.05, 0.1]].map(([x, y, z], i) => (
+            <mesh key={`leg-${i}`} position={[x, y, z]} castShadow>
+              <boxGeometry args={[0.03, 0.1, 0.03]} />
+              <meshStandardMaterial color="#92400e" roughness={0.9} flatShading />
+            </mesh>
+          ))}
+          {/* Tool shapes on table */}
+          <mesh position={[-0.1, 0.2, 0]} castShadow>
+            <boxGeometry args={[0.04, 0.06, 0.04]} />
+            <meshStandardMaterial color="#78716c" roughness={0.5} flatShading />
+          </mesh>
+          <mesh position={[0.1, 0.2, 0.05]} rotation={[0, 0, Math.PI / 4]} castShadow>
+            <cylinderGeometry args={[0.01, 0.01, 0.12, 4]} />
+            <meshStandardMaterial color="#78716c" roughness={0.5} flatShading />
+          </mesh>
+          {/* Gear/wheel on side */}
+          <mesh position={[0.36, 0.2, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.08, 0.08, 0.02, 8]} />
+            <meshStandardMaterial color="#78716c" roughness={0.5} flatShading />
+          </mesh>
+        </group>
+      );
+    case "armory":
+      return (
+        <group position={[wx, baseY, wz]}>
+          {/* Reinforced building - dark iron */}
+          <mesh position={[0, 0.25, 0]} castShadow>
+            <boxGeometry args={[0.6, 0.5, 0.5]} />
+            <meshStandardMaterial color="#374151" roughness={0.8} flatShading />
+          </mesh>
+          {/* Flat reinforced roof */}
+          <mesh position={[0, 0.52, 0]} castShadow>
+            <boxGeometry args={[0.65, 0.04, 0.55]} />
+            <meshStandardMaterial color="#1f2937" roughness={0.9} flatShading />
+          </mesh>
+          {/* Metal door on front */}
+          <mesh position={[0, 0.18, 0.255]}>
+            <boxGeometry args={[0.16, 0.28, 0.02]} />
+            <meshStandardMaterial color="#1c1917" roughness={1} flatShading />
+          </mesh>
+          {/* Weapon rack on right side - crossed cylinders */}
+          <mesh position={[0.305, 0.3, 0]} rotation={[0, 0, Math.PI / 5]} castShadow>
+            <cylinderGeometry args={[0.012, 0.012, 0.35, 4]} />
+            <meshStandardMaterial color="#78716c" roughness={0.5} flatShading />
+          </mesh>
+          <mesh position={[0.305, 0.3, 0]} rotation={[0, 0, -Math.PI / 5]} castShadow>
+            <cylinderGeometry args={[0.012, 0.012, 0.35, 4]} />
+            <meshStandardMaterial color="#78716c" roughness={0.5} flatShading />
+          </mesh>
+          <mesh position={[0.305, 0.3, 0.1]} rotation={[0, 0, Math.PI / 6]} castShadow>
+            <cylinderGeometry args={[0.012, 0.012, 0.3, 4]} />
+            <meshStandardMaterial color="#78716c" roughness={0.5} flatShading />
+          </mesh>
+          {/* Shield on front - flat cylinder */}
+          <mesh position={[-0.15, 0.35, 0.26]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.07, 0.07, 0.02, 8]} />
+            <meshStandardMaterial color="#b91c1c" roughness={0.6} flatShading />
+          </mesh>
+        </group>
+      );
+    case "siege_workshop":
+      return (
+        <group position={[wx, baseY, wz]}>
+          {/* Large building - dark wood */}
+          <mesh position={[0, 0.25, 0]} castShadow>
+            <boxGeometry args={[0.8, 0.5, 0.7]} />
+            <meshStandardMaterial color="#5c3a1e" roughness={0.8} flatShading />
+          </mesh>
+          {/* Flat roof */}
+          <mesh position={[0, 0.52, 0]} castShadow>
+            <boxGeometry args={[0.85, 0.04, 0.75]} />
+            <meshStandardMaterial color="#3b1f0e" roughness={0.9} flatShading />
+          </mesh>
+          {/* Open front - darker recess */}
+          <mesh position={[0, 0.2, 0.34]}>
+            <boxGeometry args={[0.4, 0.35, 0.05]} />
+            <meshStandardMaterial color="#1c1917" roughness={1} flatShading />
+          </mesh>
+          {/* Catapult arm - angled thin box inside */}
+          <mesh position={[0, 0.32, 0.28]} rotation={[0, 0, -Math.PI / 5]} castShadow>
+            <boxGeometry args={[0.04, 0.35, 0.04]} />
+            <meshStandardMaterial color="#92400e" roughness={0.8} flatShading />
+          </mesh>
+          {/* Catapult base */}
+          <mesh position={[0, 0.1, 0.28]} castShadow>
+            <boxGeometry args={[0.18, 0.08, 0.15]} />
+            <meshStandardMaterial color="#78716c" roughness={0.7} flatShading />
+          </mesh>
+          {/* Wheels on left side */}
+          <mesh position={[-0.42, 0.1, -0.15]} rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.08, 0.08, 0.03, 8]} />
+            <meshStandardMaterial color="#57534e" roughness={0.7} flatShading />
+          </mesh>
+          <mesh position={[-0.42, 0.1, 0.15]} rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.08, 0.08, 0.03, 8]} />
+            <meshStandardMaterial color="#57534e" roughness={0.7} flatShading />
+          </mesh>
+          {/* Rope detail - thin draped cylinder */}
+          <mesh position={[0.2, 0.35, 0.2]} rotation={[0.3, 0, 0.5]} castShadow>
+            <cylinderGeometry args={[0.01, 0.01, 0.25, 4]} />
+            <meshStandardMaterial color="#92400e" roughness={1} flatShading />
+          </mesh>
+        </group>
+      );
     default:
       return null;
   }

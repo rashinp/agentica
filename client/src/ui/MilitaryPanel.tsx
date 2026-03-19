@@ -9,15 +9,16 @@ export function MilitaryPanel({ worldState }: MilitaryPanelProps) {
   const wars = worldState.warDeclarations || [];
   const agentNames = new Map(worldState.agents.map(a => [a.id, { name: a.name, color: a.color }]));
 
-  if (activeSieges.length === 0 && wars.length === 0) return null;
-
   return (
     <div style={{
-      position: "absolute", top: 16, right: 240, color: "white", fontFamily: "monospace",
-      fontSize: 11, background: "rgba(0,0,0,0.7)", padding: 12, borderRadius: 8,
-      maxWidth: 260, maxHeight: 300, overflowY: "auto",
+      color: "white", fontFamily: "monospace",
+      fontSize: 11, maxHeight: 360, overflowY: "auto",
     }}>
       <div style={{ fontWeight: "bold", marginBottom: 6, color: "#ef4444" }}>MILITARY</div>
+
+      {wars.length === 0 && activeSieges.length === 0 && (
+        <div style={{ color: "#64748b", fontSize: 10 }}>No active conflicts.</div>
+      )}
 
       {wars.length > 0 && (
         <>

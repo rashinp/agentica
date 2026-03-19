@@ -14,11 +14,28 @@ import { Leaderboard } from "./ui/Leaderboard";
 import { MilitaryPanel } from "./ui/MilitaryPanel";
 import { TradePanel } from "./ui/TradePanel";
 import { DiplomacyPanel } from "./ui/DiplomacyPanel";
+import { TechPanel } from "./ui/TechPanel";
+import { EspionagePanel } from "./ui/EspionagePanel";
+import { GovernancePanel } from "./ui/GovernancePanel";
+import { BankingPanel } from "./ui/BankingPanel";
 import type { Tile, ResourceType } from "@agentica/shared";
+
+type InfoTab = "military" | "trade" | "diplomacy" | "tech" | "espionage" | "governance" | "banking";
+
+const TAB_CONFIG: { id: InfoTab; label: string; color: string }[] = [
+  { id: "military", label: "Military", color: "#ef4444" },
+  { id: "trade", label: "Trade", color: "#f59e0b" },
+  { id: "diplomacy", label: "Diplomacy", color: "#60a5fa" },
+  { id: "tech", label: "Tech", color: "#a78bfa" },
+  { id: "espionage", label: "Espionage", color: "#8b5cf6" },
+  { id: "governance", label: "Govern", color: "#34d399" },
+  { id: "banking", label: "Banking", color: "#fbbf24" },
+];
 
 export default function App() {
   const { worldState, connected } = useWorld();
   const [selectedTile, setSelectedTile] = useState<Tile | null>(null);
+  const [activeTab, setActiveTab] = useState<InfoTab | null>(null);
 
   const handleSpawnResource = (q: number, r: number, type: ResourceType, richness: number) => {
     console.log("God spawn:", { q, r, type, richness });
@@ -80,9 +97,46 @@ export default function App() {
       <GodPanel godTier={0} onSpawnResource={handleSpawnResource} />
       <Messages worldState={worldState} />
       <Leaderboard worldState={worldState} />
-      <MilitaryPanel worldState={worldState} />
-      <TradePanel worldState={worldState} />
-      <DiplomacyPanel worldState={worldState} />
+
+      {/* Tab bar at bottom-center */}
+      <div style={{
+        position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)",
+        display: "flex", gap: 2, fontFamily: "monospace", fontSize: 10, zIndex: 10,
+      }}>
+        {TAB_CONFIG.map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(activeTab === tab.id ? null : tab.id)}
+            style={{
+              background: activeTab === tab.id ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.6)",
+              color: activeTab === tab.id ? tab.color : "#94a3b8",
+              border: activeTab === tab.id ? `1px solid ${tab.color}` : "1px solid rgba(255,255,255,0.1)",
+              borderRadius: 4, padding: "4px 8px", cursor: "pointer",
+              fontFamily: "monospace", fontSize: 10, fontWeight: activeTab === tab.id ? "bold" : "normal",
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Active panel */}
+      {activeTab && (
+        <div style={{
+          position: "absolute", bottom: 40, left: "50%", transform: "translateX(-50%)",
+          background: "rgba(0,0,0,0.75)", padding: 12, borderRadius: 8,
+          minWidth: 320, maxWidth: 520, backdropFilter: "blur(4px)",
+          border: "1px solid rgba(255,255,255,0.1)",
+        }}>
+          {activeTab === "military" && <MilitaryPanel worldState={worldState} />}
+          {activeTab === "trade" && <TradePanel worldState={worldState} />}
+          {activeTab === "diplomacy" && <DiplomacyPanel worldState={worldState} />}
+          {activeTab === "tech" && <TechPanel worldState={worldState} />}
+          {activeTab === "espionage" && <EspionagePanel worldState={worldState} />}
+          {activeTab === "governance" && <GovernancePanel worldState={worldState} />}
+          {activeTab === "banking" && <BankingPanel worldState={worldState} />}
+        </div>
+      )}
     </div>
   );
 }

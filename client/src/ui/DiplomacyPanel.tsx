@@ -14,17 +14,18 @@ const TREATY_LABELS: Record<string, string> = {
 export function DiplomacyPanel({ worldState }: DiplomacyPanelProps) {
   const treaties = worldState.treaties || [];
   const activeTreaties = treaties.filter(t => t.active);
-  if (activeTreaties.length === 0) return null;
 
   const agentNames = new Map(worldState.agents.map(a => [a.id, { name: a.name, color: a.color }]));
 
   return (
     <div style={{
-      position: "absolute", bottom: 280, right: 16, color: "white", fontFamily: "monospace",
-      fontSize: 11, background: "rgba(0,0,0,0.7)", padding: 12, borderRadius: 8,
-      maxWidth: 260, maxHeight: 200, overflowY: "auto",
+      color: "white", fontFamily: "monospace",
+      fontSize: 11, maxHeight: 360, overflowY: "auto",
     }}>
       <div style={{ fontWeight: "bold", marginBottom: 6, color: "#60a5fa" }}>TREATIES</div>
+      {activeTreaties.length === 0 && (
+        <div style={{ color: "#64748b", fontSize: 10 }}>No active treaties.</div>
+      )}
       {activeTreaties.map(t => {
         const a = agentNames.get(t.agentAId);
         const b = agentNames.get(t.agentBId);
