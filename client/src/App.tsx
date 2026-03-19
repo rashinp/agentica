@@ -11,6 +11,9 @@ import { TileInfo } from "./ui/TileInfo";
 import { GodPanel } from "./ui/GodPanel";
 import { Messages } from "./ui/Messages";
 import { Leaderboard } from "./ui/Leaderboard";
+import { MilitaryPanel } from "./ui/MilitaryPanel";
+import { TradePanel } from "./ui/TradePanel";
+import { DiplomacyPanel } from "./ui/DiplomacyPanel";
 import type { Tile, ResourceType } from "@agentica/shared";
 
 export default function App() {
@@ -77,6 +80,9 @@ export default function App() {
       <GodPanel godTier={0} onSpawnResource={handleSpawnResource} />
       <Messages worldState={worldState} />
       <Leaderboard worldState={worldState} />
+      <MilitaryPanel worldState={worldState} />
+      <TradePanel worldState={worldState} />
+      <DiplomacyPanel worldState={worldState} />
     </div>
   );
 }

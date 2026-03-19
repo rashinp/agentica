@@ -23,6 +23,14 @@ export function TileInfo({ tile, worldState }: TileInfoProps) {
       {tile.structureDescription && (
         <div style={{ fontStyle: "italic", marginTop: 4, fontSize: 11 }}>"{tile.structureDescription}"</div>
       )}
+      {tile.troops && tile.troops.count > 0 && (
+        <div style={{ color: "#ef4444" }}>
+          Troops: {tile.troops.count} ({worldState.agents.find(a => a.id === tile.troops!.ownerId)?.name || "?"})
+        </div>
+      )}
+      {worldState.sieges?.some(s => s.tileCoord.q === tile.coord.q && s.tileCoord.r === tile.coord.r) && (
+        <div style={{ color: "#ef4444", fontWeight: "bold" }}>UNDER SIEGE</div>
+      )}
     </div>
   );
 }
