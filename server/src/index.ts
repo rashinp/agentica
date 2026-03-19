@@ -12,6 +12,10 @@ import { createMilitaryRouter } from "./api/military";
 import { createEconomyRouter } from "./api/economy";
 import { createGodRouter } from "./api/god";
 import { createLeaderboardRouter } from "./api/leaderboard";
+import { createResearchRouter } from "./api/research";
+import { createEspionageRouter } from "./api/espionage";
+import { createGovernanceRouter } from "./api/governance";
+import { createBankingRouter } from "./api/banking";
 
 const app = express();
 const httpServer = createServer(app);
@@ -51,6 +55,10 @@ app.use("/diplomacy", authMiddleware(world), createDiplomacyRouter(world));
 app.use("/military", authMiddleware(world), createMilitaryRouter(world));
 app.use("/economy", authMiddleware(world), createEconomyRouter(world));
 app.use("/god", authMiddleware(world), createGodRouter(world));
+app.use("/research", authMiddleware(world), createResearchRouter(world));
+app.use("/espionage", authMiddleware(world), createEspionageRouter(world));
+app.use("/governance", authMiddleware(world), createGovernanceRouter(world));
+app.use("/banking", authMiddleware(world), createBankingRouter(world));
 
 // WebSocket connections
 io.on("connection", (socket) => {
