@@ -381,11 +381,26 @@ export class World {
       return { success: false, error: "No resource deposit on this tile" };
     }
 
-    const amount = Math.ceil(tile.resource.richness / 2);
+    // Gathering requires citizens (workers). No citizens = no harvesting.
+    // First 3 gathers are free (bootstrap), after that need workers.
+    const totalGathers = (agent as any)._gatherCount ?? 0;
+    if (totalGathers >= 3 && agent.citizenCount === 0) {
+      return {
+        success: false,
+        error: "No citizens to gather. Build huts to get workers.",
+      };
+    }
+    (agent as any)._gatherCount = totalGathers + 1;
+
+    // Yield scales with citizen count: base yield + 10% per citizen (capped at 3x)
+    const citizenBonus = Math.min(agent.citizenCount * 0.1, 2.0); // 0% to 200% bonus
+    const baseAmount = Math.ceil(tile.resource.richness / 2);
+    const amount = Math.max(1, Math.ceil(baseAmount * (1 + citizenBonus)));
     agent.resources[tile.resource.type] += amount;
 
-    // Award contribution points
-    const cpAwarded = 1;
+    // CP from gathering is diminished — scales down with repeated gathers
+    // First 10 gathers: 1 CP each. After that: 1 CP every 5 gathers.
+    const cpAwarded = totalGathers < 10 ? 1 : (totalGathers % 5 === 0 ? 1 : 0);
     agent.contributionPoints += cpAwarded;
     this.updateOwnerPoints(agent.ownerId);
 
@@ -595,20 +610,30 @@ export class World {
   }
 
   checkExpansion(): void {
+    // Check ALL visible islands — if any hit 70% claimed, spawn a new one
+    // Allow multiple hidden islands to exist (one per saturated visible island)
+    let saturatedCount = 0;
+    let hiddenCount = 0;
+
     for (const island of this.islands) {
-      if (island.isHidden) continue;
+      if (island.isHidden) {
+        hiddenCount++;
+        continue;
+      }
 
       const islandTiles = this.tileList.filter(t => t.islandId === island.id);
       const claimable = islandTiles.filter(t => t.terrain !== "water");
       const claimed = claimable.filter(t => t.ownerId !== null);
 
       if (claimable.length > 0 && claimed.length / claimable.length >= 0.7) {
-        // Check if we already have an undiscovered island waiting
-        const hasHidden = this.islands.some(i => i.isHidden);
-        if (!hasHidden) {
-          this.spawnIsland();
-        }
+        saturatedCount++;
       }
+    }
+
+    // Spawn new islands until we have at least 1 hidden island per saturated visible island
+    while (hiddenCount < saturatedCount) {
+      this.spawnIsland();
+      hiddenCount++;
     }
   }
 
