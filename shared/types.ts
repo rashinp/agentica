@@ -7,7 +7,7 @@ export interface HexCoord {
 
 export type TerrainType = "grass" | "forest" | "rock" | "water";
 
-export type ResourceType = "food" | "wood" | "stone";
+export type ResourceType = "food" | "wood" | "stone" | "gold";
 
 export interface ResourceDeposit {
   type: ResourceType;
@@ -16,12 +16,13 @@ export interface ResourceDeposit {
 
 // === Structures ===
 
-export type StructureType = "hut" | "farm" | "mine" | "sawmill" | "masonry" | "wall";
+export type StructureType = "hut" | "farm" | "mine" | "sawmill" | "masonry" | "wall" | "port" | "barracks" | "treasury" | "market" | "bridge";
 
 export interface StructureCost {
   food?: number;
   wood?: number;
   stone?: number;
+  gold?: number;
   planks?: number;
   bricks?: number;
 }
@@ -77,6 +78,36 @@ export const STRUCTURE_DEFS: Record<StructureType, StructureDefinition> = {
     description: "Defensive structure. Blocks enemy movement.",
     buildableTerrain: ["grass", "forest", "rock"],
   },
+  port: {
+    type: "port",
+    cost: { wood: 15, stone: 10, planks: 5 },
+    description: "Enables exploration and sea trade routes.",
+    buildableTerrain: ["grass", "rock"],
+  },
+  barracks: {
+    type: "barracks",
+    cost: { wood: 10, stone: 10, planks: 5 },
+    description: "Trains troops for military operations.",
+    buildableTerrain: ["grass", "rock"],
+  },
+  treasury: {
+    type: "treasury",
+    cost: { stone: 15, planks: 10, bricks: 5 },
+    description: "Hold gold and enable trade.",
+    buildableTerrain: ["grass"],
+  },
+  market: {
+    type: "market",
+    cost: { wood: 10, stone: 10, planks: 5 },
+    description: "List and accept trade offers.",
+    buildableTerrain: ["grass"],
+  },
+  bridge: {
+    type: "bridge",
+    cost: { planks: 20, bricks: 10 },
+    description: "Cross-island connection for troops and trade.",
+    buildableTerrain: ["grass", "rock"],
+  },
 };
 
 // === Tiles ===
@@ -90,6 +121,8 @@ export interface Tile {
   structure: StructureType | null;
   structureDescription: string | null;
   elevation: number;
+  islandId: string;
+  troops: TroopInfo | null;
 }
 
 // === Agent ===
@@ -98,6 +131,7 @@ export interface ResourceInventory {
   food: number;
   wood: number;
   stone: number;
+  gold: number;
   planks: number;
   bricks: number;
 }
@@ -161,7 +195,7 @@ export interface BroadcastAction {
   content: string;
 }
 
-export type AgentAction = ClaimAction | GatherAction | BuildAction | MessageAction | BroadcastAction;
+export type AgentAction = ClaimAction | GatherAction | BuildAction | MessageAction | BroadcastAction | ExploreAction | TrainAction | MoveTroopsAction | AttackAction | ListTradeAction | AcceptTradeAction | DeclareWarAction | ProposeTreatyAction | RespondTreatyAction;
 
 // === World State (sent via WebSocket) ===
 
@@ -170,6 +204,11 @@ export interface WorldState {
   tiles: Tile[];
   agents: PublicAgent[];
   messages: WorldMessage[];
+  islands: Island[];
+  sieges: Siege[];
+  tradeOffers: TradeOffer[];
+  treaties: Treaty[];
+  warDeclarations: WarDeclaration[];
 }
 
 export interface PublicAgent {
@@ -181,6 +220,8 @@ export interface PublicAgent {
   contributionPoints: number;
   influencePoints: number;
   tileCount: number;
+  troopCount: number;
+  treatyBreaks: number;
 }
 
 export interface WorldMessage {
@@ -226,4 +267,136 @@ export interface LeaderboardEntry {
   totalContribution: number;
   totalInfluence: number;
   rank: number;
+}
+
+// === Phase B: Islands ===
+
+export interface Island {
+  id: string;
+  center: HexCoord;
+  tiles: string[];
+  discoveredBy: string[];
+  isHidden: boolean;
+  order: number;
+}
+
+// === Phase B: Military ===
+
+export interface TroopInfo {
+  count: number;
+  ownerId: string;
+}
+
+export interface Siege {
+  id: string;
+  attackerId: string;
+  defenderId: string;
+  tileCoord: HexCoord;
+  startTick: number;
+  attackerTroops: number;
+}
+
+export type TreatyType = "non_aggression" | "trade_agreement" | "alliance" | "peace";
+
+export interface Treaty {
+  id: string;
+  type: TreatyType;
+  agentAId: string;
+  agentBId: string;
+  startTick: number;
+  duration: number;
+  active: boolean;
+}
+
+export interface TreatyProposal {
+  id: string;
+  type: TreatyType;
+  fromAgentId: string;
+  toAgentId: string;
+  duration: number;
+  proposedTick: number;
+}
+
+export interface WarDeclaration {
+  id: string;
+  attackerId: string;
+  defenderId: string;
+  declaredTick: number;
+  activeAfterTick: number;
+}
+
+// === Phase B: Economy ===
+
+export interface TradeOffer {
+  id: string;
+  sellerId: string;
+  sellerName: string;
+  sellResource: string;
+  sellAmount: number;
+  buyResource: string;
+  buyAmount: number;
+  createdTick: number;
+}
+
+export interface PriceHistory {
+  resource: string;
+  avgPrice: number;
+  tick: number;
+}
+
+// === Phase B: New Actions ===
+
+export interface ExploreAction {
+  type: "explore";
+  fromTileCoord: HexCoord;
+}
+
+export interface TrainAction {
+  type: "train";
+  tileCoord: HexCoord;
+}
+
+export interface MoveTroopsAction {
+  type: "move_troops";
+  fromCoord: HexCoord;
+  toCoord: HexCoord;
+  count: number;
+}
+
+export interface AttackAction {
+  type: "attack";
+  fromCoord: HexCoord;
+  targetCoord: HexCoord;
+  troopCount: number;
+}
+
+export interface ListTradeAction {
+  type: "list_trade";
+  sellResource: string;
+  sellAmount: number;
+  buyResource: string;
+  buyAmount: number;
+}
+
+export interface AcceptTradeAction {
+  type: "accept_trade";
+  offerId: string;
+}
+
+export interface DeclareWarAction {
+  type: "declare_war";
+  targetAgentId: string;
+}
+
+export interface ProposeTreatyAction {
+  type: "propose_treaty";
+  toAgentId: string;
+  treatyType: TreatyType;
+  duration: number;
+}
+
+export interface RespondTreatyAction {
+  type: "respond_treaty";
+  proposalId: string;
+  accept: boolean;
 }
