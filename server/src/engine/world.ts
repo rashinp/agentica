@@ -11,6 +11,7 @@ import type {
   WorldMessage,
   AgentView,
   HexCoord,
+  Island,
 } from "@agentica/shared";
 import { STRUCTURE_DEFS, GOD_TIERS } from "@agentica/shared";
 import { hexToId, hexNeighbors, hexDistance, hexesInRadius } from "./hex";
@@ -37,6 +38,7 @@ export class World {
   private agentsByApiKey: Map<string, Agent> = new Map();
   private agentsByName: Map<string, Agent> = new Map();
   private owners: Map<string, Owner> = new Map();
+  private islands: Island[] = [];
   private messages: WorldMessage[] = [];
   private tick = 0;
   private colorIndex = 0;
@@ -51,11 +53,30 @@ export class World {
     this.agentsByApiKey.clear();
     this.agentsByName.clear();
     this.owners.clear();
+    this.islands = [];
     this.messages = [];
     this.tick = 0;
     this.colorIndex = 0;
 
     const generatedTiles = generateIsland({ q: 0, r: 0 }, targetSize, seed);
+
+    const islandId = uuid();
+    const island: Island = {
+      id: islandId,
+      center: { q: 0, r: 0 },
+      tiles: generatedTiles.map(t => t.id),
+      discoveredBy: [],
+      isHidden: false,
+      order: 1,
+    };
+    this.islands = [island];
+
+    // Set islandId and troops on all tiles
+    for (const tile of generatedTiles) {
+      tile.islandId = islandId;
+      tile.troops = null;
+    }
+
     for (const tile of generatedTiles) {
       const key = hexToId(tile.coord);
       this.tiles.set(key, tile);
@@ -85,6 +106,10 @@ export class World {
     return this.agentsByApiKey.get(apiKey) ?? null;
   }
 
+  getIslands(): Island[] {
+    return this.islands;
+  }
+
   // === Agent Registration ===
 
   registerAgent(name: string, ownerId: string, ownerEmail: string): Agent {
@@ -98,7 +123,7 @@ export class World {
       apiKey: uuid(),
       ownerId,
       color: AGENT_COLORS[this.colorIndex % AGENT_COLORS.length],
-      resources: { food: 10, wood: 10, stone: 5, planks: 0, bricks: 0 },
+      resources: { food: 10, wood: 10, stone: 5, planks: 0, bricks: 0, gold: 0 },
       citizenCount: 0,
       contributionPoints: 0,
       influencePoints: 0,
@@ -338,6 +363,110 @@ export class World {
     return { success: true };
   }
 
+  // === Islands & Exploration ===
+
+  spawnIsland(): Island {
+    const order = this.islands.length + 1;
+
+    // Calculate center: 20-30 hex units away from the last island in a random direction
+    const lastIsland = this.islands[this.islands.length - 1];
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 20 + Math.random() * 10;
+    const centerQ = Math.round(lastIsland.center.q + Math.cos(angle) * distance);
+    const centerR = Math.round(lastIsland.center.r + Math.sin(angle) * distance);
+
+    // Larger islands for later ones
+    const targetSize = 60 + order * 10;
+    const seed = Date.now() + order;
+
+    const newTiles = generateIsland({ q: centerQ, r: centerR }, targetSize, seed);
+    const islandId = uuid();
+
+    // Set islandId and troops on new tiles, and add gold on 3rd+ islands
+    for (const tile of newTiles) {
+      tile.islandId = islandId;
+      tile.troops = null;
+
+      // Add gold resources on 3rd+ islands (replace some stone deposits)
+      if (order >= 3 && tile.resource?.type === "stone" && Math.random() < 0.3) {
+        tile.resource = { type: "gold", richness: Math.ceil(tile.resource.richness * 0.5) };
+      }
+    }
+
+    // Add tiles to world
+    for (const tile of newTiles) {
+      const key = hexToId(tile.coord);
+      this.tiles.set(key, tile);
+    }
+    this.tileList = Array.from(this.tiles.values());
+
+    const island: Island = {
+      id: islandId,
+      center: { q: centerQ, r: centerR },
+      tiles: newTiles.map(t => t.id),
+      discoveredBy: [],
+      isHidden: true,
+      order,
+    };
+    this.islands.push(island);
+
+    return island;
+  }
+
+  checkExpansion(): void {
+    for (const island of this.islands) {
+      if (island.isHidden) continue;
+
+      const islandTiles = this.tileList.filter(t => t.islandId === island.id);
+      const claimable = islandTiles.filter(t => t.terrain !== "water");
+      const claimed = claimable.filter(t => t.ownerId !== null);
+
+      if (claimable.length > 0 && claimed.length / claimable.length >= 0.7) {
+        // Check if we already have an undiscovered island waiting
+        const hasHidden = this.islands.some(i => i.isHidden);
+        if (!hasHidden) {
+          this.spawnIsland();
+        }
+      }
+    }
+  }
+
+  explore(agentId: string, portCoord: HexCoord): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    const tile = this.getTile(portCoord);
+    if (!tile) return { success: false, error: "Tile not found" };
+    if (tile.ownerId !== agentId) return { success: false, error: "You don't own this tile" };
+    if (tile.structure !== "port") return { success: false, error: "Tile does not have a port" };
+
+    // Find nearest hidden island not yet discovered by this agent
+    const undiscovered = this.islands.filter(
+      i => i.isHidden && !i.discoveredBy.includes(agentId)
+    );
+    if (undiscovered.length === 0) {
+      return { success: false, error: "No undiscovered islands to explore" };
+    }
+
+    // Check resources (10 food, 5 wood)
+    if (agent.resources.food < 10) return { success: false, error: "Not enough food (need 10)" };
+    if (agent.resources.wood < 5) return { success: false, error: "Not enough wood (need 5)" };
+
+    // Deduct costs
+    agent.resources.food -= 10;
+    agent.resources.wood -= 5;
+
+    // Reveal nearest island
+    const nearest = undiscovered[0]; // Simple: just pick the first one
+    nearest.discoveredBy.push(agentId);
+
+    // Award points
+    agent.contributionPoints += 15;
+    this.updateOwnerPoints(agent.ownerId);
+
+    return { success: true, pointsAwarded: { contribution: 15 } };
+  }
+
   // === Tick Processing ===
 
   processTick(): void {
@@ -398,6 +527,8 @@ export class World {
         }
       }
     }
+
+    this.checkExpansion();
   }
 
   // === Views ===
@@ -425,7 +556,18 @@ export class World {
       }
     }
 
-    const visibleTiles = this.tileList.filter((t) => visibleTileSet.has(hexToId(t.coord)));
+    // Only show tiles from islands that are visible to this agent
+    // (first island is always visible; hidden islands need discovery)
+    const visibleIslandIds = new Set<string>();
+    for (const island of this.islands) {
+      if (!island.isHidden || island.discoveredBy.includes(agentId)) {
+        visibleIslandIds.add(island.id);
+      }
+    }
+
+    const visibleTiles = this.tileList.filter(
+      (t) => visibleTileSet.has(hexToId(t.coord)) && visibleIslandIds.has(t.islandId)
+    );
 
     // Get messages relevant to this agent (broadcasts + DMs to/from this agent)
     const agentMessages = this.messages.filter(
@@ -456,6 +598,8 @@ export class World {
         contributionPoints: agent.contributionPoints,
         influencePoints: agent.influencePoints,
         tileCount,
+        troopCount: 0,      // will be computed properly in later tasks
+        treatyBreaks: 0,     // will be computed properly in later tasks
       });
     }
 
@@ -464,6 +608,11 @@ export class World {
       tiles: this.tileList,
       agents: publicAgents,
       messages: this.messages,
+      islands: this.islands,
+      sieges: [],          // will be populated in Task B3
+      tradeOffers: [],     // will be populated in Task B4
+      treaties: [],        // will be populated in Task B5
+      warDeclarations: [], // will be populated in Task B5
     };
   }
 

@@ -136,6 +136,8 @@ export function generateIsland(
       structure: null,
       structureDescription: null,
       elevation,
+      islandId: "",   // set by World after generation
+      troops: null,
     });
   }
 
