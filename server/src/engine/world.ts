@@ -543,12 +543,17 @@ export class World {
     const newTiles = generateIsland({ q: centerQ, r: centerR }, targetSize, seed);
     const islandId = uuid();
 
-    // Set islandId and troops on new tiles, and add gold on 3rd+ islands
+    // Set islandId and troops on new tiles, and add iron/gold on later islands
     for (const tile of newTiles) {
       tile.islandId = islandId;
       tile.troops = null;
 
-      // Add gold resources on 3rd+ islands (replace some stone deposits)
+      // 2nd+ islands: ~40% of stone deposits become iron_ore
+      if (order >= 2 && tile.resource?.type === "stone" && Math.random() < 0.4) {
+        tile.resource = { type: "iron_ore", richness: tile.resource.richness };
+      }
+
+      // 3rd+ islands: ~30% of remaining stone deposits become gold
       if (order >= 3 && tile.resource?.type === "stone" && Math.random() < 0.3) {
         tile.resource = { type: "gold", richness: Math.ceil(tile.resource.richness * 0.5) };
       }
@@ -1537,29 +1542,114 @@ export class World {
     }
 
     // Process structures for each agent
-    const agentStructures = new Map<string, { farms: number; mines: number; sawmills: number; masonries: number }>();
+    interface StructureCounts {
+      farms: number; mines: number; sawmills: number; masonries: number;
+      forges: number; workshops: number; armories: number; siege_workshops: number;
+    }
+    const agentStructures = new Map<string, StructureCounts>();
+
+    // Track adjacency bonuses: for each production structure tile, check neighbors
+    // Map of tileId -> { adjacentResource: boolean, adjacentProduction: boolean }
+    const tileAdjacencyBonus = new Map<string, { adjacentResource: boolean; adjacentProduction: boolean }>();
+    const productionStructures = new Set(["forge", "workshop", "armory", "siege_workshop"]);
 
     for (const tile of this.tileList) {
       if (tile.ownerId && tile.structure) {
         if (!agentStructures.has(tile.ownerId)) {
-          agentStructures.set(tile.ownerId, { farms: 0, mines: 0, sawmills: 0, masonries: 0 });
+          agentStructures.set(tile.ownerId, {
+            farms: 0, mines: 0, sawmills: 0, masonries: 0,
+            forges: 0, workshops: 0, armories: 0, siege_workshops: 0,
+          });
         }
         const counts = agentStructures.get(tile.ownerId)!;
         if (tile.structure === "farm") counts.farms++;
         else if (tile.structure === "mine") counts.mines++;
         else if (tile.structure === "sawmill") counts.sawmills++;
         else if (tile.structure === "masonry") counts.masonries++;
+        else if (tile.structure === "forge") counts.forges++;
+        else if (tile.structure === "workshop") counts.workshops++;
+        else if (tile.structure === "armory") counts.armories++;
+        else if (tile.structure === "siege_workshop") counts.siege_workshops++;
+
+        // Calculate adjacency bonus for production structures
+        if (productionStructures.has(tile.structure)) {
+          const neighbors = hexNeighbors(tile.coord);
+          let adjacentResource = false;
+          let adjacentProduction = false;
+          for (const nc of neighbors) {
+            const nTile = this.getTile(nc);
+            if (!nTile) continue;
+            // Check for matching resource tile (e.g., forge next to iron_ore rock tile)
+            if (nTile.resource) {
+              if (tile.structure === "forge" && nTile.resource.type === "iron_ore") adjacentResource = true;
+              if (tile.structure === "workshop" && (nTile.resource.type === "iron_ore" || nTile.terrain === "forest")) adjacentResource = true;
+              if (tile.structure === "armory" && nTile.resource.type === "iron_ore") adjacentResource = true;
+              if (tile.structure === "siege_workshop" && nTile.resource.type === "iron_ore") adjacentResource = true;
+            }
+            // Check for adjacent production structure
+            if (nTile.structure && productionStructures.has(nTile.structure) && nTile !== tile) {
+              adjacentProduction = true;
+            }
+          }
+          tileAdjacencyBonus.set(tile.id, { adjacentResource, adjacentProduction });
+        }
+      }
+    }
+
+    // Count adjacency bonuses per agent for each structure type
+    // adjacentResourceCount / adjacentProductionCount per structure type per agent
+    const agentAdjacency = new Map<string, {
+      forgeResource: number; forgeCluster: number;
+      workshopResource: number; workshopCluster: number;
+      armoryResource: number; armoryCluster: number;
+      siegeResource: number; siegeCluster: number;
+    }>();
+    for (const tile of this.tileList) {
+      if (!tile.ownerId || !tile.structure || !productionStructures.has(tile.structure)) continue;
+      const bonus = tileAdjacencyBonus.get(tile.id);
+      if (!bonus) continue;
+
+      if (!agentAdjacency.has(tile.ownerId)) {
+        agentAdjacency.set(tile.ownerId, {
+          forgeResource: 0, forgeCluster: 0,
+          workshopResource: 0, workshopCluster: 0,
+          armoryResource: 0, armoryCluster: 0,
+          siegeResource: 0, siegeCluster: 0,
+        });
+      }
+      const adj = agentAdjacency.get(tile.ownerId)!;
+      if (tile.structure === "forge") {
+        if (bonus.adjacentResource) adj.forgeResource++;
+        if (bonus.adjacentProduction) adj.forgeCluster++;
+      } else if (tile.structure === "workshop") {
+        if (bonus.adjacentResource) adj.workshopResource++;
+        if (bonus.adjacentProduction) adj.workshopCluster++;
+      } else if (tile.structure === "armory") {
+        if (bonus.adjacentResource) adj.armoryResource++;
+        if (bonus.adjacentProduction) adj.armoryCluster++;
+      } else if (tile.structure === "siege_workshop") {
+        if (bonus.adjacentResource) adj.siegeResource++;
+        if (bonus.adjacentProduction) adj.siegeCluster++;
       }
     }
 
     for (const agent of this.agents.values()) {
-      const counts = agentStructures.get(agent.id) ?? { farms: 0, mines: 0, sawmills: 0, masonries: 0 };
+      const counts = agentStructures.get(agent.id) ?? {
+        farms: 0, mines: 0, sawmills: 0, masonries: 0,
+        forges: 0, workshops: 0, armories: 0, siege_workshops: 0,
+      };
 
-      // Farms produce 2 food each
-      agent.resources.food += counts.farms * 2;
+      // Calculate tool bonus for this agent
+      const toolCount = agent.resources.tools;
+      const toolBonus = Math.min(toolCount * 0.02, 1.0); // cap at 100% bonus (50 tools)
 
-      // Mines produce 2 stone each
-      agent.resources.stone += counts.mines * 2;
+      // Farms produce 2 food each (boosted by tools)
+      const farmOutput = Math.floor(2 * (1 + toolBonus));
+      agent.resources.food += counts.farms * farmOutput;
+
+      // Mines produce 2 stone each (boosted by tools)
+      const mineOutput = Math.floor(2 * (1 + toolBonus));
+      agent.resources.stone += counts.mines * mineOutput;
 
       // Sawmills consume 2 wood -> 1 plank each
       for (let i = 0; i < counts.sawmills; i++) {
@@ -1574,6 +1664,128 @@ export class World {
         if (agent.resources.stone >= 2) {
           agent.resources.stone -= 2;
           agent.resources.bricks += 1;
+        }
+      }
+
+      // === Advanced Supply Chain Production ===
+      const adj = agentAdjacency.get(agent.id);
+
+      // Forge: 2 iron_ore -> 1 iron_bar per tick
+      for (let i = 0; i < counts.forges; i++) {
+        if (agent.resources.iron_ore >= 2) {
+          agent.resources.iron_ore -= 2;
+          agent.resources.iron_bars += 1;
+        }
+      }
+      // Forge adjacency bonuses
+      if (adj) {
+        if (adj.forgeResource > 0 && this.tick % 4 === 0) {
+          // +25% bonus: produce extra every 4th tick for each forge adjacent to resource
+          for (let i = 0; i < adj.forgeResource; i++) {
+            if (agent.resources.iron_ore >= 2) {
+              agent.resources.iron_ore -= 2;
+              agent.resources.iron_bars += 1;
+            }
+          }
+        }
+        if (adj.forgeCluster > 0 && this.tick % 10 === 0) {
+          // +10% cluster bonus: produce extra every 10th tick
+          for (let i = 0; i < adj.forgeCluster; i++) {
+            if (agent.resources.iron_ore >= 2) {
+              agent.resources.iron_ore -= 2;
+              agent.resources.iron_bars += 1;
+            }
+          }
+        }
+      }
+
+      // Workshop: 1 iron_bar + 2 wood -> 1 tool per tick
+      for (let i = 0; i < counts.workshops; i++) {
+        if (agent.resources.iron_bars >= 1 && agent.resources.wood >= 2) {
+          agent.resources.iron_bars -= 1;
+          agent.resources.wood -= 2;
+          agent.resources.tools += 1;
+        }
+      }
+      // Workshop adjacency bonuses
+      if (adj) {
+        if (adj.workshopResource > 0 && this.tick % 4 === 0) {
+          for (let i = 0; i < adj.workshopResource; i++) {
+            if (agent.resources.iron_bars >= 1 && agent.resources.wood >= 2) {
+              agent.resources.iron_bars -= 1;
+              agent.resources.wood -= 2;
+              agent.resources.tools += 1;
+            }
+          }
+        }
+        if (adj.workshopCluster > 0 && this.tick % 10 === 0) {
+          for (let i = 0; i < adj.workshopCluster; i++) {
+            if (agent.resources.iron_bars >= 1 && agent.resources.wood >= 2) {
+              agent.resources.iron_bars -= 1;
+              agent.resources.wood -= 2;
+              agent.resources.tools += 1;
+            }
+          }
+        }
+      }
+
+      // Armory: 2 iron_bars + 1 plank -> 1 weapon per tick
+      for (let i = 0; i < counts.armories; i++) {
+        if (agent.resources.iron_bars >= 2 && agent.resources.planks >= 1) {
+          agent.resources.iron_bars -= 2;
+          agent.resources.planks -= 1;
+          agent.resources.weapons += 1;
+        }
+      }
+      // Armory adjacency bonuses
+      if (adj) {
+        if (adj.armoryResource > 0 && this.tick % 4 === 0) {
+          for (let i = 0; i < adj.armoryResource; i++) {
+            if (agent.resources.iron_bars >= 2 && agent.resources.planks >= 1) {
+              agent.resources.iron_bars -= 2;
+              agent.resources.planks -= 1;
+              agent.resources.weapons += 1;
+            }
+          }
+        }
+        if (adj.armoryCluster > 0 && this.tick % 10 === 0) {
+          for (let i = 0; i < adj.armoryCluster; i++) {
+            if (agent.resources.iron_bars >= 2 && agent.resources.planks >= 1) {
+              agent.resources.iron_bars -= 2;
+              agent.resources.planks -= 1;
+              agent.resources.weapons += 1;
+            }
+          }
+        }
+      }
+
+      // Siege Workshop: 2 weapons + 3 iron_bars -> 1 siege_engine per tick
+      for (let i = 0; i < counts.siege_workshops; i++) {
+        if (agent.resources.weapons >= 2 && agent.resources.iron_bars >= 3) {
+          agent.resources.weapons -= 2;
+          agent.resources.iron_bars -= 3;
+          agent.resources.siege_engines += 1;
+        }
+      }
+      // Siege Workshop adjacency bonuses
+      if (adj) {
+        if (adj.siegeResource > 0 && this.tick % 4 === 0) {
+          for (let i = 0; i < adj.siegeResource; i++) {
+            if (agent.resources.weapons >= 2 && agent.resources.iron_bars >= 3) {
+              agent.resources.weapons -= 2;
+              agent.resources.iron_bars -= 3;
+              agent.resources.siege_engines += 1;
+            }
+          }
+        }
+        if (adj.siegeCluster > 0 && this.tick % 10 === 0) {
+          for (let i = 0; i < adj.siegeCluster; i++) {
+            if (agent.resources.weapons >= 2 && agent.resources.iron_bars >= 3) {
+              agent.resources.weapons -= 2;
+              agent.resources.iron_bars -= 3;
+              agent.resources.siege_engines += 1;
+            }
+          }
         }
       }
 
@@ -1693,11 +1905,19 @@ export class World {
 
       const defenderTroops = targetTile.troops?.count ?? 0;
 
+      // Check if attacker has siege engines to negate wall defense
+      const attacker = this.agents.get(siege.attackerId);
+      let wallNegated = false;
+      if (attacker && attacker.resources.siege_engines > 0 && targetTile.structure === "wall") {
+        attacker.resources.siege_engines -= 1;
+        wallNegated = true;
+      }
+
       // Calculate terrain modifiers for defender
       const defenderMods = {
         elevation: targetTile.elevation,
         terrain: targetTile.terrain,
-        hasWall: targetTile.structure === "wall",
+        hasWall: targetTile.structure === "wall" && !wallNegated,
         hasBarracks: targetTile.structure === "barracks",
       };
 
@@ -1710,11 +1930,23 @@ export class World {
         hasWall: false,
         hasBarracks: false,
       };
-      const attackerStrength = calculateCombatStrength(siege.attackerTroops, attackerMods);
+      let attackerStrength = calculateCombatStrength(siege.attackerTroops, attackerMods);
+
+      // Weapon bonus: if attacker has advanced_weapons tech and weapons, +50% strength
+      if (attacker && attacker.resources.weapons > 0 && this.hasTech(siege.attackerId, "advanced_weapons")) {
+        attackerStrength = Math.floor(attackerStrength * 1.5);
+      }
+
+      // Weapon bonus for defender: if defender has advanced_weapons tech and weapons, +50% strength
+      const defender = this.agents.get(siege.defenderId);
+      let defenderFinalStrength = defenderStrength;
+      if (defender && defender.resources.weapons > 0 && this.hasTech(siege.defenderId, "advanced_weapons")) {
+        defenderFinalStrength = Math.floor(defenderStrength * 1.5);
+      }
 
       const result = resolveSiegeTick(
         attackerStrength,
-        defenderStrength,
+        defenderFinalStrength,
         siege.attackerTroops,
         defenderTroops
       );
@@ -1739,11 +1971,11 @@ export class World {
         resolvedSiegeIds.push(siege.id);
 
         // Award points
-        const attacker = this.agents.get(siege.attackerId);
-        if (attacker) {
-          attacker.contributionPoints += 20;
-          attacker.influencePoints += 10;
-          this.updateOwnerPoints(attacker.ownerId);
+        const capturer = this.agents.get(siege.attackerId);
+        if (capturer) {
+          capturer.contributionPoints += 20;
+          capturer.influencePoints += 10;
+          this.updateOwnerPoints(capturer.ownerId);
         }
       } else if (siege.attackerTroops <= 0) {
         // Siege fails

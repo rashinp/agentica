@@ -14,7 +14,7 @@ describe("World Military", () => {
   /** Helper: register agent, give resources, claim a grass tile and build barracks on it. */
   function setupAgentWithBarracks(name: string, ownerSuffix: string) {
     const agent = world.registerAgent(name, `owner-${ownerSuffix}`, `${name}@test.com`);
-    agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 0 };
+    agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 0, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
 
     // Find a grass tile and claim it
     const grassTile = world.getTiles().find(t => t.terrain === "grass" && t.ownerId === null);
@@ -53,7 +53,7 @@ describe("World Military", () => {
 
     it("fails without barracks", () => {
       const agent = world.registerAgent("NoBarracks", "owner-nb", "nb@test.com");
-      agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 0 };
+      agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 0, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
       const grassTile = world.getTiles().find(t => t.terrain === "grass" && t.ownerId === null);
       world.claimTile(agent.id, grassTile!.coord);
       // No barracks built
