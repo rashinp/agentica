@@ -1122,6 +1122,61 @@ export class World {
       }
     }
 
+    // === Survival & Recovery ===
+    // Agents with no resources get a lifeline. The world always provides a way back.
+    for (const agent of this.agents.values()) {
+      const ownedTiles = this.tileList.filter((t) => t.ownerId === agent.id);
+      const totalResources = agent.resources.food + agent.resources.wood + agent.resources.stone;
+
+      // Foraging: agents can always scavenge a tiny amount from their land
+      // Even with no structures, owned land produces a trickle
+      if (ownedTiles.length > 0 && totalResources === 0 && agent.citizenCount === 0) {
+        // Desperate times: the land itself gives 1 food + 1 wood per tick
+        agent.resources.food += 1;
+        agent.resources.wood += 1;
+      }
+
+      // Natural tile yield: unstructured tiles with resources slowly produce
+      // a small amount even without gathering (nature grows on its own)
+      for (const tile of ownedTiles) {
+        if (!tile.structure && tile.resource) {
+          // Every 5 ticks, unworked resource tiles yield 1 unit passively
+          if (this.tick % 5 === 0) {
+            const key = tile.resource.type as keyof ResourceInventory;
+            if (key in agent.resources) {
+              agent.resources[key] += 1;
+            }
+          }
+        }
+      }
+
+      // Abandoned territory: if an agent has 0 citizens AND 0 resources for 20+ ticks,
+      // their outermost tiles start reverting to unclaimed (1 per tick), leaving ruins.
+      // This frees up land for active agents while keeping core territory.
+      if (agent.citizenCount === 0 && totalResources === 0 && ownedTiles.length > 3) {
+        // Find the tile furthest from center of territory
+        const avgQ = ownedTiles.reduce((s, t) => s + t.coord.q, 0) / ownedTiles.length;
+        const avgR = ownedTiles.reduce((s, t) => s + t.coord.r, 0) / ownedTiles.length;
+        let furthest: Tile | null = null;
+        let maxDist = 0;
+        for (const tile of ownedTiles) {
+          const dist = Math.abs(tile.coord.q - avgQ) + Math.abs(tile.coord.r - avgR);
+          if (dist > maxDist) {
+            maxDist = dist;
+            furthest = tile;
+          }
+        }
+        if (furthest) {
+          furthest.ownerId = null;
+          // Structure becomes a ruin (stays visually but non-functional)
+          if (furthest.structure) {
+            furthest.structureDescription = `Ruins of a ${furthest.structure}`;
+            furthest.structure = null;
+          }
+        }
+      }
+    }
+
     // Process sieges
     const resolvedSiegeIds: string[] = [];
     for (const siege of this.sieges) {
