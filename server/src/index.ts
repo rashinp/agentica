@@ -8,6 +8,8 @@ import { createAuthRouter, authMiddleware } from "./api/auth";
 import { createPerceptionRouter } from "./api/perception";
 import { createActionsRouter } from "./api/actions";
 import { createDiplomacyRouter } from "./api/diplomacy";
+import { createMilitaryRouter } from "./api/military";
+import { createEconomyRouter } from "./api/economy";
 import { createGodRouter } from "./api/god";
 import { createLeaderboardRouter } from "./api/leaderboard";
 
@@ -41,6 +43,8 @@ app.get("/world/state", (_req, res) => {
 app.use("/world", authMiddleware(world), createPerceptionRouter(world));
 app.use("/action", authMiddleware(world), createActionsRouter(world));
 app.use("/diplomacy", authMiddleware(world), createDiplomacyRouter(world));
+app.use("/military", authMiddleware(world), createMilitaryRouter(world));
+app.use("/economy", authMiddleware(world), createEconomyRouter(world));
 app.use("/god", authMiddleware(world), createGodRouter(world));
 
 // WebSocket connections
