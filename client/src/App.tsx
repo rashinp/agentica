@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
+import { EffectComposer, Bloom, Vignette, N8AO } from "@react-three/postprocessing";
 import { useWorld } from "./hooks/useWorld";
 import { Island } from "./scene/Island";
 import { MockDevelopedIsland } from "./scene/MockDevelopedIsland";
-import { Sky } from "./scene/Sky";
+import { SceneLighting } from "./scene/Sky";
 import { HUD } from "./ui/HUD";
 import { TileInfo } from "./ui/TileInfo";
 import { GodPanel } from "./ui/GodPanel";
@@ -34,8 +35,8 @@ export default function App() {
 
   return (
     <div style={{ width: "100vw", height: "100vh" }}>
-      <Canvas shadows camera={{ position: [12, 25, 35], fov: 50 }} style={{ background: "#87CEEB" }}>
-        <Sky />
+      <Canvas shadows="soft" camera={{ position: [12, 25, 35], fov: 50 }} style={{ background: "#87CEEB" }}>
+        <SceneLighting />
         <Island worldState={worldState} onSelectTile={setSelectedTile} />
         <MockDevelopedIsland />
         <OrbitControls
@@ -47,6 +48,29 @@ export default function App() {
           maxPolarAngle={Math.PI / 2.1}
           screenSpacePanning={true}
         />
+        <EffectComposer>
+          {/* Subtle ambient occlusion for depth */}
+          <N8AO
+            aoRadius={0.5}
+            intensity={1.5}
+            aoSamples={6}
+            denoiseSamples={4}
+            denoiseRadius={12}
+            color="#2d1b00"
+            quality="low"
+            halfRes
+          />
+          {/* Subtle bloom for crystal glows and headlamp */}
+          <Bloom
+            intensity={0.3}
+            luminanceThreshold={0.8}
+            luminanceSmoothing={0.025}
+            mipmapBlur
+            radius={0.6}
+          />
+          {/* Vignette for cinematic framing */}
+          <Vignette offset={0.3} darkness={0.4} />
+        </EffectComposer>
       </Canvas>
       <HUD worldState={worldState} connected={connected} />
       <TileInfo tile={selectedTile} worldState={worldState} />

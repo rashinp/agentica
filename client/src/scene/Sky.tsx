@@ -1,39 +1,58 @@
-import { useThree, useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useMemo, useRef } from "react";
+import { Sky, SoftShadows } from "@react-three/drei";
 import {
-  Color,
   Mesh,
   MeshStandardMaterial,
 } from "three";
 
-export function Sky() {
-  const { scene } = useThree();
+/** Sun direction — shared between the drei Sky and the key directional light */
+const SUN_POSITION: [number, number, number] = [15, 25, 10];
 
-  useEffect(() => {
-    // Sky gradient — light blue horizon
-    scene.background = new Color("#87CEEB");
-  }, [scene]);
-
+export function SceneLighting() {
   return (
     <>
-      {/* Warm sunlight */}
-      <ambientLight intensity={0.5} color="#fef3c7" />
+      {/* Procedural sky with sun disc */}
+      <Sky
+        sunPosition={SUN_POSITION}
+        turbidity={8}
+        rayleigh={2}
+        mieCoefficient={0.005}
+        mieDirectionalG={0.8}
+      />
+
+      {/* Soft shadow edges via PCSS */}
+      <SoftShadows size={25} samples={10} focus={0} />
+
+      {/* ---- Three-point lighting ---- */}
+
+      {/* Key light (sun) — warm, casts shadows */}
       <directionalLight
-        position={[15, 25, 10]}
-        intensity={1.4}
+        position={SUN_POSITION}
+        intensity={1.6}
         color="#fff7ed"
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
-        shadow-camera-left={-20}
-        shadow-camera-right={20}
-        shadow-camera-top={20}
-        shadow-camera-bottom={-20}
+        shadow-camera-left={-30}
+        shadow-camera-right={30}
+        shadow-camera-top={30}
+        shadow-camera-bottom={-30}
+        shadow-camera-near={0.5}
+        shadow-camera-far={80}
+        shadow-bias={-0.0001}
+        shadow-normalBias={0.02}
       />
-      {/* Sky fill light from above */}
-      <hemisphereLight args={["#87CEEB", "#1e3a5f", 0.3]} />
-      {/* Subtle ocean reflection light from below */}
-      <pointLight position={[0, -5, 0]} intensity={0.15} color="#3b82f6" />
+
+      {/* Fill light — cooler, opposite side, no shadows */}
+      <directionalLight
+        position={[-12, 15, -8]}
+        intensity={0.4}
+        color="#bfdbfe"
+      />
+
+      {/* Hemisphere light — sky/ground ambient */}
+      <hemisphereLight args={["#87CEEB", "#1e3a5f", 0.35]} />
 
       {/* Atmospheric fog — blends into sky */}
       <fog attach="fog" args={["#b0d4f1", 40, 120]} />
