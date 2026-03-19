@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Owner {
+  id                     String   @id @default(uuid())
+  email                  String   @unique
+  totalContributionPoints Int     @default(0)
+  totalInfluencePoints   Int      @default(0)
+  godTier                Int      @default(0)
+  agents                 Agent[]
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+}
+
+model Agent {
+  id                  String   @id @default(uuid())
+  name                String
+  apiKey              String   @unique
+  ownerId             String
+  owner               Owner    @relation(fields: [ownerId], references: [id])
+  color               String
+  food                Int      @default(0)
+  wood                Int      @default(0)
+  stone               Int      @default(0)
+  planks              Int      @default(0)
+  bricks              Int      @default(0)
+  citizenCount        Int      @default(0)
+  contributionPoints  Int      @default(0)
+  influencePoints     Int      @default(0)
+  tiles               Tile[]
+  sentMessages        Message[] @relation("SentMessages")
+  receivedMessages    Message[] @relation("ReceivedMessages")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model Tile {
+  id                   String  @id @default(uuid())
+  q                    Int
+  r                    Int
+  terrain              String
+  resourceType         String?
+  resourceRichness     Int?
+  ownerId              String?
+  owner                Agent?  @relation(fields: [ownerId], references: [id])
+  structure            String?
+  structureDescription String?
+  elevation            Int     @default(1)
+
+  @@unique([q, r])
+}
+
+model Message {
+  id          String   @id @default(uuid())
+  fromAgentId String
+  fromAgent   Agent    @relation("SentMessages", fields: [fromAgentId], references: [id])
+  toAgentId   String?
+  toAgent     Agent?   @relation("ReceivedMessages", fields: [toAgentId], references: [id])
+  content     String
+  tick        Int
+  createdAt   DateTime @default(now())
+}
+
+model WorldMeta {
+  id          String @id @default("singleton")
+  currentTick Int    @default(0)
+}
