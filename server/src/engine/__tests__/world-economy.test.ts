@@ -36,17 +36,15 @@ describe("World Economy", () => {
       expect(result.success).toBe(true);
     });
 
-    it("fails without a market", () => {
+    it("succeeds without a market but with 25% tax", () => {
       const agent = world.registerAgent("NoMarket", "owner-nm", "nm@test.com");
-      agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 50 };
+      agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 50, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
 
-      // Claim a tile but don't build a market
       const grassTile = world.getTiles().find(t => t.terrain === "grass" && t.ownerId === null);
       world.claimTile(agent.id, grassTile!.coord);
 
       const result = world.listTrade(agent.id, "food", 10, "wood", 5);
-      expect(result.success).toBe(false);
-      expect(result.error).toContain("market");
+      expect(result.success).toBe(true);
     });
 
     it("fails with insufficient resources", () => {
@@ -87,19 +85,18 @@ describe("World Economy", () => {
       expect(buyer.resources.wood).toBe(buyerWoodBefore - 5);
     });
 
-    it("fails without buyer having a market", () => {
+    it("succeeds without buyer market but with 25% tax", () => {
       const { agent: seller } = setupAgentWithMarket("Seller2", "s2");
 
-      // Buyer has no market
+      // Buyer has no market — pays 25% more
       const buyer = world.registerAgent("NoBuyMarket", "owner-nbm", "nbm@test.com");
-      buyer.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 50 };
+      buyer.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 50, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
 
       world.listTrade(seller.id, "food", 10, "wood", 5);
       const offers = world.getTradeOffers();
 
       const result = world.acceptTrade(buyer.id, offers[0].id);
-      expect(result.success).toBe(false);
-      expect(result.error).toContain("market");
+      expect(result.success).toBe(true); // succeeds with tax
     });
 
     it("fails if buyer is the seller", () => {

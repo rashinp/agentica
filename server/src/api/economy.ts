@@ -37,6 +37,18 @@ export function createEconomyRouter(world: World): Router {
     res.status(result.success ? 200 : 400).json(result);
   });
 
+  // Direct peer-to-peer trade — no market needed (30% tax without, 0% with both markets)
+  router.post("/direct-trade", (req: Request, res: Response) => {
+    const agent = (req as any).agent;
+    const { recipientId, giveResource, giveAmount, receiveResource, receiveAmount } = req.body;
+    if (!recipientId || !giveResource || !giveAmount || !receiveResource || !receiveAmount) {
+      res.status(400).json({ error: "recipientId, giveResource, giveAmount, receiveResource, receiveAmount required" });
+      return;
+    }
+    const result = world.directTrade(agent.id, recipientId, giveResource, giveAmount, receiveResource, receiveAmount);
+    res.status(result.success ? 200 : 400).json(result);
+  });
+
   router.get("/market", (_req: Request, res: Response) => {
     res.json(world.getMarketData());
   });

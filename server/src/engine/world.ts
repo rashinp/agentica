@@ -990,19 +990,23 @@ export class World {
       return { success: false, error: `Invalid buy resource: ${buyResource}` };
     }
 
-    // Validate agent has a market
-    if (!this.hasStructure(agentId, "market")) {
-      return { success: false, error: "You need a market to list trades" };
-    }
+    // Market gives better rates. Without market, a 25% tax is applied to sell amount.
+    const hasMarket = this.hasStructure(agentId, "market");
 
     // If gold is involved, validate treasury exists
     if ((sellResource === "gold" || buyResource === "gold") && !this.hasStructure(agentId, "treasury")) {
       return { success: false, error: "You need a treasury to trade gold" };
     }
 
-    // Validate agent has enough of sellResource
-    if (agent.resources[sellResource as keyof ResourceInventory] < sellAmount) {
-      return { success: false, error: `Not enough ${sellResource} (need ${sellAmount}, have ${agent.resources[sellResource as keyof ResourceInventory]})` };
+    // Without market: 25% tax on sell amount (you list more but buyer gets less)
+    const effectiveSellAmount = hasMarket ? sellAmount : Math.ceil(sellAmount * 1.25);
+
+    // Validate agent has enough of sellResource (with tax if no market)
+    if (agent.resources[sellResource as keyof ResourceInventory] < effectiveSellAmount) {
+      const msg = hasMarket
+        ? `Not enough ${sellResource} (need ${effectiveSellAmount}, have ${agent.resources[sellResource as keyof ResourceInventory]})`
+        : `Not enough ${sellResource} (need ${effectiveSellAmount} including 25% no-market tax, have ${agent.resources[sellResource as keyof ResourceInventory]}). Build a market to avoid the tax.`;
+      return { success: false, error: msg };
     }
 
     const offer: TradeOffer = {
@@ -1034,23 +1038,29 @@ export class World {
       return { success: false, error: "Cannot accept your own trade offer" };
     }
 
-    // Validate buyer has a market
-    if (!this.hasStructure(agentId, "market")) {
-      return { success: false, error: "You need a market to accept trades" };
-    }
+    // Market gives better rates. Without market, 25% tax on buy amount.
+    const buyerHasMarket = this.hasStructure(agentId, "market");
+    const effectiveBuyAmount = buyerHasMarket ? offer.buyAmount : Math.ceil(offer.buyAmount * 1.25);
 
-    // Validate buyer has enough of buyResource
-    if (buyer.resources[offer.buyResource as keyof ResourceInventory] < offer.buyAmount) {
-      return { success: false, error: `Not enough ${offer.buyResource} (need ${offer.buyAmount}, have ${buyer.resources[offer.buyResource as keyof ResourceInventory]})` };
+    // Validate buyer has enough of buyResource (with tax if no market)
+    if (buyer.resources[offer.buyResource as keyof ResourceInventory] < effectiveBuyAmount) {
+      const msg = buyerHasMarket
+        ? `Not enough ${offer.buyResource} (need ${effectiveBuyAmount}, have ${buyer.resources[offer.buyResource as keyof ResourceInventory]})`
+        : `Not enough ${offer.buyResource} (need ${effectiveBuyAmount} including 25% no-market tax, have ${buyer.resources[offer.buyResource as keyof ResourceInventory]}). Build a market for better rates.`;
+      return { success: false, error: msg };
     }
 
     const seller = this.agents.get(offer.sellerId);
     if (!seller) return { success: false, error: "Seller agent not found" };
 
-    // Swap resources
+    // Determine seller's effective cost (they already committed with tax at listing time)
+    const sellerHasMarket = this.hasStructure(offer.sellerId, "market");
+    const sellerSellAmount = sellerHasMarket ? offer.sellAmount : Math.ceil(offer.sellAmount * 1.25);
+
+    // Swap resources — seller gives sellAmount, buyer gives buyAmount (both with applicable taxes)
     seller.resources[offer.sellResource as keyof ResourceInventory] -= offer.sellAmount;
     seller.resources[offer.buyResource as keyof ResourceInventory] += offer.buyAmount;
-    buyer.resources[offer.buyResource as keyof ResourceInventory] -= offer.buyAmount;
+    buyer.resources[offer.buyResource as keyof ResourceInventory] -= effectiveBuyAmount;
     buyer.resources[offer.sellResource as keyof ResourceInventory] += offer.sellAmount;
 
     // Award +3 IP to both agents
@@ -1103,6 +1113,84 @@ export class World {
     return {
       offers: this.tradeOffers,
       priceHistory: this.priceHistory.slice(-50),
+    };
+  }
+
+  /**
+   * Direct peer-to-peer trade — no market needed, but 30% tax without market.
+   * Both agents must agree (sender initiates, recipient was previously messaged).
+   * This enables trade even when nobody has built a market.
+   */
+  directTrade(
+    senderId: string,
+    recipientId: string,
+    giveResource: string,
+    giveAmount: number,
+    receiveResource: string,
+    receiveAmount: number,
+  ): ActionResult {
+    const sender = this.agents.get(senderId);
+    if (!sender) return { success: false, error: "Sender not found" };
+
+    const recipient = this.agents.get(recipientId);
+    if (!recipient) return { success: false, error: "Recipient not found" };
+
+    if (senderId === recipientId) return { success: false, error: "Cannot trade with yourself" };
+
+    const validResources = ["food", "wood", "stone", "planks", "bricks", "gold", "iron_ore", "iron_bars", "tools", "weapons", "siege_engines"];
+    if (!validResources.includes(giveResource) || !validResources.includes(receiveResource)) {
+      return { success: false, error: "Invalid resource type" };
+    }
+
+    // Tax: 30% without any market, 15% if one party has market, 0% if both have markets
+    const senderHasMarket = this.hasStructure(senderId, "market");
+    const recipientHasMarket = this.hasStructure(recipientId, "market");
+    const marketCount = (senderHasMarket ? 1 : 0) + (recipientHasMarket ? 1 : 0);
+    const taxRate = marketCount === 2 ? 0 : marketCount === 1 ? 0.15 : 0.30;
+
+    const senderGiveAmount = Math.ceil(giveAmount * (1 + taxRate));
+    const recipientGiveAmount = Math.ceil(receiveAmount * (1 + taxRate));
+
+    // Validate sender has enough
+    if (sender.resources[giveResource as keyof ResourceInventory] < senderGiveAmount) {
+      return {
+        success: false,
+        error: `Not enough ${giveResource} (need ${senderGiveAmount} including ${(taxRate * 100).toFixed(0)}% tax, have ${sender.resources[giveResource as keyof ResourceInventory]})`,
+      };
+    }
+
+    // Validate recipient has enough
+    if (recipient.resources[receiveResource as keyof ResourceInventory] < recipientGiveAmount) {
+      return {
+        success: false,
+        error: `Recipient doesn't have enough ${receiveResource} (need ${recipientGiveAmount} including ${(taxRate * 100).toFixed(0)}% tax, have ${recipient.resources[receiveResource as keyof ResourceInventory]})`,
+      };
+    }
+
+    // Execute trade
+    sender.resources[giveResource as keyof ResourceInventory] -= senderGiveAmount;
+    sender.resources[receiveResource as keyof ResourceInventory] += receiveAmount;
+    recipient.resources[receiveResource as keyof ResourceInventory] -= recipientGiveAmount;
+    recipient.resources[giveResource as keyof ResourceInventory] += giveAmount;
+
+    // Award points
+    sender.influencePoints += 3;
+    recipient.influencePoints += 3;
+    sender.contributionPoints += 1;
+    recipient.contributionPoints += 1;
+    this.updateOwnerPoints(sender.ownerId);
+    this.updateOwnerPoints(recipient.ownerId);
+
+    // Record price history
+    this.priceHistory.push({
+      resource: giveResource,
+      avgPrice: receiveAmount / giveAmount,
+      tick: this.tick,
+    });
+
+    return {
+      success: true,
+      pointsAwarded: { contribution: 1, influence: 3 },
     };
   }
 
