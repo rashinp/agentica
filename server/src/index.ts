@@ -39,6 +39,11 @@ app.get("/world/state", (_req, res) => {
   res.json(world.getWorldState());
 });
 
+// Public market data (no auth for browsing)
+app.get("/economy/market", (_req, res) => {
+  res.json(world.getMarketData());
+});
+
 // Authenticated routes
 app.use("/world", authMiddleware(world), createPerceptionRouter(world));
 app.use("/action", authMiddleware(world), createActionsRouter(world));
