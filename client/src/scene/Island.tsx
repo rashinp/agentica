@@ -2,6 +2,15 @@ import { useMemo } from "react";
 import type { WorldState, Tile, Island as IslandType } from "@agentica/shared";
 import { HexTile } from "./HexTile";
 import { Structure } from "./Structure";
+import {
+  TroopMarkers,
+  BattleEffects,
+  WarZoneIndicators,
+  CitizenActivity,
+  DamageIndicator,
+  ResourceGatherAnimation,
+  DisasterEffects,
+} from "./Animations";
 
 const HEX_SIZE = 1;
 const ISLAND_BASE_Y = -2.2;
@@ -119,6 +128,15 @@ export function Island({ worldState, onSelectTile }: IslandProps) {
       {fogTiles.map((tile) => (
         <FogTile key={tile.id} tile={tile} />
       ))}
+
+      {/* Animation layer */}
+      <TroopMarkers worldState={worldState} />
+      <BattleEffects worldState={worldState} />
+      <WarZoneIndicators worldState={worldState} />
+      <CitizenActivity worldState={worldState} />
+      <DamageIndicator worldState={worldState} />
+      <ResourceGatherAnimation worldState={worldState} />
+      <DisasterEffects worldState={worldState} />
     </group>
   );
 }

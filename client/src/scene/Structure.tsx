@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import type { Mesh } from "three";
+import type { Mesh, Group } from "three";
 import type { StructureType } from "@agentica/shared";
 import { hexToWorld } from "./HexTile";
 
@@ -100,16 +100,9 @@ export function Structure({ type, q, r, elevation, color }: StructureProps) {
     case "farm":
       return (
         <group position={[wx, baseY, wz]}>
-          {/* Multiple crop rows — alternating shades */}
+          {/* Multiple crop rows — alternating shades, animated sway */}
           {[-0.35, -0.25, -0.15, -0.05, 0.05, 0.15, 0.25, 0.35].map((z, i) => (
-            <mesh key={`crop-${i}`} position={[0, 0.06, z]} castShadow>
-              <boxGeometry args={[0.6, 0.1, 0.07]} />
-              <meshStandardMaterial
-                color={i % 2 === 0 ? "#8bc34a" : "#689f38"}
-                roughness={0.9}
-                flatShading
-              />
-            </mesh>
+            <SwayingCropRow key={`crop-${i}`} z={z} index={i} />
           ))}
           {/* Scarecrow — pole */}
           <mesh position={[0.4, 0.2, 0]} castShadow>
@@ -331,16 +324,8 @@ export function Structure({ type, q, r, elevation, color }: StructureProps) {
               </mesh>
             </group>
           ))}
-          {/* Small boat in the water — hull shape */}
-          <mesh position={[0, -0.02, 0.55]} castShadow>
-            <boxGeometry args={[0.15, 0.06, 0.25]} />
-            <meshStandardMaterial color="#6d4c41" roughness={0.8} flatShading />
-          </mesh>
-          {/* Boat pointed bow */}
-          <mesh position={[0, -0.02, 0.7]} rotation={[Math.PI / 6, 0, 0]} castShadow>
-            <coneGeometry args={[0.06, 0.1, 4]} />
-            <meshStandardMaterial color="#6d4c41" roughness={0.8} flatShading />
-          </mesh>
+          {/* Animated bobbing boat */}
+          <BobbingBoat />
           {/* Crane/hoist */}
           <mesh position={[0.25, 0.35, -0.05]} castShadow>
             <cylinderGeometry args={[0.025, 0.025, 0.45, 5]} />
@@ -553,13 +538,9 @@ export function Structure({ type, q, r, elevation, color }: StructureProps) {
             <sphereGeometry args={[0.025, 5, 4]} />
             <meshStandardMaterial color="#ff7043" roughness={0.6} flatShading />
           </mesh>
-          {/* Hanging lanterns — small emissive spheres */}
-          {[[-0.15, 0.38, -0.15], [0.15, 0.38, 0.15]].map(([x, y, z], i) => (
-            <mesh key={`lantern-${i}`} position={[x, y, z]}>
-              <sphereGeometry args={[0.025, 5, 4]} />
-              <meshStandardMaterial color="#ffee58" emissive="#ffee58" emissiveIntensity={0.4} flatShading />
-            </mesh>
-          ))}
+          {/* Hanging lanterns — swaying animated emissive spheres */}
+          <SwayingLantern position={[-0.15, 0.38, -0.15]} index={0} />
+          <SwayingLantern position={[0.15, 0.38, 0.15]} index={1} />
           {/* Sign board */}
           <mesh position={[0.38, 0.3, 0]} castShadow>
             <boxGeometry args={[0.02, 0.18, 0.12]} />
@@ -855,6 +836,85 @@ function WaterWheel({ position }: { position: [number, number, number] }) {
       <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
         <cylinderGeometry args={[0.03, 0.03, 0.04, 6]} />
         <meshStandardMaterial color="#5d4037" roughness={0.9} flatShading />
+      </mesh>
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Animated sub-components for farm, market, port
+// ---------------------------------------------------------------------------
+
+function SwayingCropRow({ z, index }: { z: number; index: number }) {
+  const meshRef = useRef<Mesh>(null);
+
+  useFrame(({ clock }) => {
+    if (meshRef.current) {
+      // Gentle sine wave sway on Z rotation
+      const t = clock.getElapsedTime();
+      meshRef.current.rotation.z = Math.sin(t * 1.5 + index * 0.6) * 0.04;
+    }
+  });
+
+  return (
+    <mesh ref={meshRef} position={[0, 0.06, z]} castShadow>
+      <boxGeometry args={[0.6, 0.1, 0.07]} />
+      <meshStandardMaterial
+        color={index % 2 === 0 ? "#8bc34a" : "#689f38"}
+        roughness={0.9}
+        flatShading
+      />
+    </mesh>
+  );
+}
+
+function SwayingLantern({ position, index }: { position: [number, number, number]; index: number }) {
+  const groupRef = useRef<Group>(null);
+
+  useFrame(({ clock }) => {
+    if (groupRef.current) {
+      const t = clock.getElapsedTime();
+      // Pendulum-like sway
+      groupRef.current.rotation.z = Math.sin(t * 2 + index * Math.PI) * 0.12;
+      groupRef.current.rotation.x = Math.cos(t * 1.5 + index * 1.2) * 0.06;
+    }
+  });
+
+  return (
+    <group ref={groupRef} position={position}>
+      <mesh>
+        <sphereGeometry args={[0.025, 5, 4]} />
+        <meshStandardMaterial color="#ffee58" emissive="#ffee58" emissiveIntensity={0.4} flatShading />
+      </mesh>
+    </group>
+  );
+}
+
+function BobbingBoat() {
+  const groupRef = useRef<Group>(null);
+
+  useFrame(({ clock }) => {
+    if (groupRef.current) {
+      const t = clock.getElapsedTime();
+      // Gentle bobbing on water
+      groupRef.current.position.y = -0.02 + Math.sin(t * 1.2) * 0.015;
+      // Slight roll
+      groupRef.current.rotation.z = Math.sin(t * 0.8) * 0.04;
+      groupRef.current.rotation.x = Math.cos(t * 0.6) * 0.02;
+    }
+  });
+
+  return (
+    <group ref={groupRef} position={[0, -0.02, 0.55]}>
+      {/* Hull */}
+      <mesh castShadow>
+        <boxGeometry args={[0.15, 0.06, 0.25]} />
+        <meshStandardMaterial color="#6d4c41" roughness={0.8} flatShading />
+      </mesh>
+      {/* Pointed bow */}
+      <mesh position={[0, 0, 0.15]} rotation={[Math.PI / 6, 0, 0]} castShadow>
+        <coneGeometry args={[0.06, 0.1, 4]} />
+        <meshStandardMaterial color="#6d4c41" roughness={0.8} flatShading />
       </mesh>
     </group>
   );
