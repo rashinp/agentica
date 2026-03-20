@@ -4,6 +4,18 @@ import { World } from "../engine/world";
 export function createMilitaryRouter(world: World): Router {
   const router = Router();
 
+  // Conscript citizens into militia — no barracks needed
+  router.post("/conscript", (req: Request, res: Response) => {
+    const agent = (req as any).agent;
+    const { q, r, count } = req.body;
+    if (q === undefined || r === undefined) {
+      res.status(400).json({ error: "q and r required" });
+      return;
+    }
+    const result = world.conscript(agent.id, { q, r }, count ?? 1);
+    res.status(result.success ? 200 : 400).json(result);
+  });
+
   router.post("/train", (req: Request, res: Response) => {
     const agent = (req as any).agent;
     const { q, r } = req.body;

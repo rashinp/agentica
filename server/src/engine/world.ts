@@ -892,6 +892,53 @@ export class World {
     return { success: true, pointsAwarded: { contribution: 2 } };
   }
 
+  /**
+   * Conscript militia — convert citizens into soldiers on any owned tile.
+   * No barracks needed, but costs more food (citizens become fighters).
+   * Militia are weaker than trained troops (counted the same but happiness drops).
+   */
+  conscript(agentId: string, coord: HexCoord, count: number = 1): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    const tile = this.getTile(coord);
+    if (!tile) return { success: false, error: "Tile not found" };
+    if (tile.ownerId !== agentId) return { success: false, error: "You don't own this tile" };
+
+    const actualCount = Math.min(count, agent.citizenCount, 5); // max 5 at a time
+    if (actualCount <= 0) return { success: false, error: "No citizens to conscript" };
+
+    // Cost: 5 food per conscript (citizens need supplies)
+    const foodCost = actualCount * 5;
+    if (agent.resources.food < foodCost) {
+      return { success: false, error: `Not enough food (need ${foodCost} for ${actualCount} conscripts)` };
+    }
+
+    // Convert citizens to troops
+    agent.resources.food -= foodCost;
+    agent.citizenCount -= actualCount;
+
+    if (tile.troops === null) {
+      tile.troops = { count: actualCount, ownerId: agentId };
+    } else {
+      tile.troops.count = Math.min(10, tile.troops.count + actualCount);
+    }
+
+    // Conscription makes people unhappy
+    agent.happiness = Math.max(0, (agent.happiness ?? 50) - actualCount * 3);
+
+    agent.contributionPoints += 1;
+    this.updateOwnerPoints(agent.ownerId);
+
+    this.recordHistory(
+      "conscription",
+      `${agent.name} conscripted ${actualCount} citizens into militia`,
+      [agentId]
+    );
+
+    return { success: true, pointsAwarded: { contribution: 1 } };
+  }
+
   moveTroops(agentId: string, fromCoord: HexCoord, toCoord: HexCoord, count: number): ActionResult {
     const agent = this.agents.get(agentId);
     if (!agent) return { success: false, error: "Agent not found" };
@@ -3021,6 +3068,78 @@ export class World {
           }
           if (furthest) {
             furthest.ownerId = lender.id;
+          }
+        }
+      }
+    }
+
+    // === War Consequences ===
+    // Active wars cause real damage even without sieges/troops.
+    // War is hell — it affects civilians, destroys infrastructure, and drains resources.
+    for (const war of this.warDeclarations) {
+      if (war.activeAfterTick > this.tick) continue; // not active yet
+
+      const attacker = this.agents.get(war.attackerId);
+      const defender = this.agents.get(war.defenderId);
+      if (!attacker || !defender) continue;
+
+      // Both sides suffer war costs every 5 ticks
+      if (this.tick % 5 === 0) {
+        // War drains food (feeding war effort) — 2 food per tick from both sides
+        attacker.resources.food = Math.max(0, attacker.resources.food - 2);
+        defender.resources.food = Math.max(0, defender.resources.food - 2);
+
+        // Civilian casualties — war kills 1 citizen every 10 ticks on the weaker side
+        if (this.tick % 10 === 0) {
+          const weakerAgent = attacker.citizenCount <= defender.citizenCount ? attacker : defender;
+          if (weakerAgent.citizenCount > 0) {
+            weakerAgent.citizenCount -= 1;
+            this.recordHistory(
+              "civilian_casualty",
+              `A citizen of ${weakerAgent.name} perished in the war`,
+              [weakerAgent.id]
+            );
+          }
+        }
+
+        // Raids — 20% chance per tick of destroying a random structure on the defender's border
+        if (Math.random() < 0.2) {
+          const defenderTiles = this.tileList.filter(t => t.ownerId === war.defenderId && t.structure !== null);
+          if (defenderTiles.length > 0) {
+            const targetTile = defenderTiles[Math.floor(Math.random() * defenderTiles.length)];
+            const destroyed = targetTile.structure;
+            this.createRuin(targetTile);
+            targetTile.structure = null;
+            targetTile.structureDescription = `Ruins from ${attacker.name}'s raid`;
+            this.recordHistory(
+              "raid",
+              `${attacker.name}'s forces raided ${defender.name}'s ${destroyed}`,
+              [war.attackerId, war.defenderId],
+              { coord: targetTile.coord, structure: destroyed }
+            );
+          }
+        }
+
+        // War reduces happiness for both sides
+        attacker.happiness = Math.max(0, (attacker.happiness ?? 50) - 2);
+        defender.happiness = Math.max(0, (defender.happiness ?? 50) - 3); // defender suffers more
+
+        // Pillaging — attacker steals resources from defender every 10 ticks
+        if (this.tick % 10 === 0) {
+          const stealResources: (keyof ResourceInventory)[] = ["food", "wood", "stone"];
+          for (const res of stealResources) {
+            const stolen = Math.min(Math.floor(defender.resources[res] * 0.1), 10); // steal 10% up to 10
+            if (stolen > 0) {
+              defender.resources[res] -= stolen;
+              attacker.resources[res] += stolen;
+            }
+          }
+          if (defender.resources.food > 0 || defender.resources.wood > 0 || defender.resources.stone > 0) {
+            this.recordHistory(
+              "pillage",
+              `${attacker.name} pillaged resources from ${defender.name}`,
+              [war.attackerId, war.defenderId]
+            );
           }
         }
       }
