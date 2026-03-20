@@ -26,21 +26,53 @@ function seededRandom(q: number, r: number, index: number): number {
 function terrainColor(terrain: string, q: number, r: number): string {
   switch (terrain) {
     case "grass": {
-      const shift = Math.floor(seededRandom(q, r, 9000) * 30) - 15;
-      const g = 180 + shift;
-      return `rgb(74, ${g}, 100)`;
+      // Warm greens with golden-green variation — 20-30% spread
+      const rand = seededRandom(q, r, 9000);
+      const baseColors = ["#7cb342", "#8bc34a", "#9ccc65", "#aed581", "#7cb342"];
+      const idx = Math.floor(rand * baseColors.length);
+      // Add per-tile noise on top
+      const rShift = Math.floor((seededRandom(q, r, 9050) - 0.5) * 40);
+      const gShift = Math.floor((seededRandom(q, r, 9051) - 0.5) * 30);
+      const base = baseColors[idx];
+      const hex = base.slice(1);
+      const bigint = parseInt(hex, 16);
+      const rv = Math.min(255, Math.max(0, ((bigint >> 16) & 255) + rShift));
+      const gv = Math.min(255, Math.max(0, ((bigint >> 8) & 255) + gShift));
+      const bv = Math.min(255, Math.max(0, (bigint & 255) + Math.floor(rShift * 0.3)));
+      return `rgb(${rv}, ${gv}, ${bv})`;
     }
     case "forest": {
-      const shift = Math.floor(seededRandom(q, r, 9001) * 20) - 10;
-      return `rgb(22, ${101 + shift}, 52)`;
+      // Deeper rich greens with dark accents
+      const rand = seededRandom(q, r, 9001);
+      const baseColors = ["#2e7d32", "#388e3c", "#1b5e20", "#33691e", "#2e7d32"];
+      const idx = Math.floor(rand * baseColors.length);
+      const rShift = Math.floor((seededRandom(q, r, 9060) - 0.5) * 30);
+      const gShift = Math.floor((seededRandom(q, r, 9061) - 0.5) * 25);
+      const base = baseColors[idx];
+      const hex = base.slice(1);
+      const bigint = parseInt(hex, 16);
+      const rv = Math.min(255, Math.max(0, ((bigint >> 16) & 255) + rShift));
+      const gv = Math.min(255, Math.max(0, ((bigint >> 8) & 255) + gShift));
+      const bv = Math.min(255, Math.max(0, (bigint & 255) + Math.floor(rShift * 0.2)));
+      return `rgb(${rv}, ${gv}, ${bv})`;
     }
     case "rock": {
-      const shift = Math.floor(seededRandom(q, r, 9002) * 20) - 10;
-      const base = 113 + shift;
-      return `rgb(${base + 5}, ${base}, ${base - 5})`;
+      // Warm greys with orange-brown tints
+      const rand = seededRandom(q, r, 9002);
+      const baseColors = ["#8d6e63", "#a1887f", "#795548", "#8d6e63", "#6d4c41"];
+      const idx = Math.floor(rand * baseColors.length);
+      const shift = Math.floor((seededRandom(q, r, 9070) - 0.5) * 35);
+      const base = baseColors[idx];
+      const hex = base.slice(1);
+      const bigint = parseInt(hex, 16);
+      const rv = Math.min(255, Math.max(0, ((bigint >> 16) & 255) + shift));
+      const gv = Math.min(255, Math.max(0, ((bigint >> 8) & 255) + Math.floor(shift * 0.8)));
+      const bv = Math.min(255, Math.max(0, (bigint & 255) + Math.floor(shift * 0.6)));
+      return `rgb(${rv}, ${gv}, ${bv})`;
     }
     case "water":
-      return "#3b82f6";
+      // Vibrant turquoise
+      return seededRandom(q, r, 9003) > 0.5 ? "#00acc1" : "#4dd0e1";
     default:
       return "#888888";
   }
@@ -48,16 +80,22 @@ function terrainColor(terrain: string, q: number, r: number): string {
 
 function terrainSideColor(terrain: string, q: number, r: number): string {
   switch (terrain) {
-    case "grass":
-      return `rgb(55, ${120 + Math.floor(seededRandom(q, r, 9010) * 20)}, 60)`;
-    case "forest":
-      return `rgb(16, ${70 + Math.floor(seededRandom(q, r, 9011) * 15)}, 35)`;
+    case "grass": {
+      // Darker warm green for sides
+      const rShift = Math.floor(seededRandom(q, r, 9010) * 20);
+      return `rgb(${85 + rShift}, ${130 + rShift}, ${50 + Math.floor(rShift * 0.5)})`;
+    }
+    case "forest": {
+      const shift = Math.floor(seededRandom(q, r, 9011) * 15);
+      return `rgb(${18 + shift}, ${70 + shift}, ${25 + Math.floor(shift * 0.5)})`;
+    }
     case "rock": {
-      const base = 80 + Math.floor(seededRandom(q, r, 9012) * 20);
-      return `rgb(${base}, ${base - 5}, ${base - 10})`;
+      // Warm brown-grey sides
+      const shift = Math.floor(seededRandom(q, r, 9012) * 20);
+      return `rgb(${90 + shift}, ${70 + Math.floor(shift * 0.8)}, ${55 + Math.floor(shift * 0.6)})`;
     }
     case "water":
-      return "#2563eb";
+      return "#0097a7";
     default:
       return "#666666";
   }
@@ -227,7 +265,7 @@ export function HexTile({ tile, ownerColor, onSelect, isEdge }: HexTileProps) {
       )}
 
       {/* ---- Island underside — extends into the ocean ---- */}
-      <IslandUnderside elevation={tile.elevation} isEdge={isEdge} hexRadius={bottomRadius} />
+      <IslandUnderside elevation={tile.elevation} isEdge={isEdge} hexRadius={bottomRadius} q={q} r={r} />
     </group>
   );
 }

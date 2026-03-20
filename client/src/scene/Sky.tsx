@@ -11,7 +11,7 @@ interface SceneLightingProps {
   season?: Season;
 }
 
-/** Season-specific lighting configurations */
+/** Season-specific lighting configurations — brighter, warmer, more game-like */
 const SEASON_LIGHTING: Record<Season, {
   sunPosition: [number, number, number];
   keyColor: string;
@@ -28,64 +28,64 @@ const SEASON_LIGHTING: Record<Season, {
   rayleigh: number;
 }> = {
   spring: {
-    sunPosition: [15, 25, 10],
-    keyColor: "#fff7ed",
-    keyIntensity: 1.6,
-    fillColor: "#bfdbfe",
-    fillIntensity: 0.45,
-    skyColor: "#87CEEB",
-    groundColor: "#2d5a1e",
-    ambientIntensity: 0.4,
-    fogColor: "#c8e6c9",
-    fogNear: 45,
-    fogFar: 120,
-    turbidity: 6,
-    rayleigh: 2,
-  },
-  summer: {
-    sunPosition: [15, 30, 10],
-    keyColor: "#fffbeb",
+    sunPosition: [15, 28, 10],
+    keyColor: "#fff3e0",
     keyIntensity: 1.8,
-    fillColor: "#bfdbfe",
-    fillIntensity: 0.35,
-    skyColor: "#87CEEB",
-    groundColor: "#1e3a5f",
-    ambientIntensity: 0.35,
-    fogColor: "#b0d4f1",
+    fillColor: "#bbdefb",
+    fillIntensity: 0.5,
+    skyColor: "#64b5f6",
+    groundColor: "#33691e",
+    ambientIntensity: 0.5,
+    fogColor: "#a5d6a7",
     fogNear: 50,
     fogFar: 130,
-    turbidity: 8,
-    rayleigh: 2,
+    turbidity: 5,
+    rayleigh: 2.5,
+  },
+  summer: {
+    sunPosition: [15, 32, 10],
+    keyColor: "#fff8e1",
+    keyIntensity: 2.0,
+    fillColor: "#bbdefb",
+    fillIntensity: 0.45,
+    skyColor: "#42a5f5",
+    groundColor: "#2e7d32",
+    ambientIntensity: 0.45,
+    fogColor: "#81d4fa",
+    fogNear: 55,
+    fogFar: 140,
+    turbidity: 6,
+    rayleigh: 2.5,
   },
   autumn: {
-    sunPosition: [12, 18, 10],
-    keyColor: "#fef3c7",
-    keyIntensity: 1.4,
-    fillColor: "#c4a882",
-    fillIntensity: 0.4,
-    skyColor: "#d4a574",
-    groundColor: "#3a2a1e",
-    ambientIntensity: 0.35,
-    fogColor: "#dfc9a8",
-    fogNear: 35,
-    fogFar: 110,
-    turbidity: 10,
-    rayleigh: 1.5,
+    sunPosition: [12, 20, 10],
+    keyColor: "#ffe0b2",
+    keyIntensity: 1.6,
+    fillColor: "#d7ccc8",
+    fillIntensity: 0.45,
+    skyColor: "#ffb74d",
+    groundColor: "#4e342e",
+    ambientIntensity: 0.4,
+    fogColor: "#ffe0b2",
+    fogNear: 40,
+    fogFar: 115,
+    turbidity: 8,
+    rayleigh: 1.8,
   },
   winter: {
-    sunPosition: [15, 15, 10],
-    keyColor: "#dbeafe",
-    keyIntensity: 1.0,
-    fillColor: "#94a3b8",
+    sunPosition: [15, 16, 10],
+    keyColor: "#e3f2fd",
+    keyIntensity: 1.2,
+    fillColor: "#b0bec5",
     fillIntensity: 0.5,
-    skyColor: "#94a3b8",
-    groundColor: "#1e293b",
-    ambientIntensity: 0.3,
-    fogColor: "#c8d6e5",
-    fogNear: 25,
-    fogFar: 80,
-    turbidity: 12,
-    rayleigh: 0.8,
+    skyColor: "#90caf9",
+    groundColor: "#37474f",
+    ambientIntensity: 0.35,
+    fogColor: "#cfd8dc",
+    fogNear: 30,
+    fogFar: 90,
+    turbidity: 10,
+    rayleigh: 1.0,
   },
 };
 
@@ -106,7 +106,7 @@ export function SceneLighting({ season }: SceneLightingProps) {
       {/* Soft shadow edges via PCSS */}
       <SoftShadows size={25} samples={10} focus={0} />
 
-      {/* ---- Three-point lighting ---- */}
+      {/* ---- Three-point lighting — warmer golden hour feel ---- */}
 
       {/* Key light (sun) — warm, casts shadows */}
       <directionalLight
@@ -126,7 +126,7 @@ export function SceneLighting({ season }: SceneLightingProps) {
         shadow-normalBias={0.02}
       />
 
-      {/* Fill light — cooler, opposite side, no shadows */}
+      {/* Fill light — warm-cool, opposite side, no shadows */}
       <directionalLight
         position={[-12, 15, -8]}
         intensity={cfg.fillIntensity}
@@ -139,13 +139,26 @@ export function SceneLighting({ season }: SceneLightingProps) {
       {/* Atmospheric fog — blends into sky */}
       <fog attach="fog" args={[cfg.fogColor, cfg.fogNear, cfg.fogFar]} />
 
+      {/* Sun glow — emissive sphere in the sky */}
+      <SunGlow position={cfg.sunPosition} />
+
       {/* Ocean */}
       <Ocean />
       <OceanSurface />
 
-      {/* Distant clouds */}
+      {/* Fluffy clouds */}
       <Clouds />
     </>
+  );
+}
+
+/** Visible sun glow — emissive sphere */
+function SunGlow({ position }: { position: [number, number, number] }) {
+  return (
+    <mesh position={position}>
+      <sphereGeometry args={[2, 8, 6]} />
+      <meshBasicMaterial color="#fff9c4" transparent opacity={0.6} depthWrite={false} />
+    </mesh>
   );
 }
 
@@ -174,23 +187,23 @@ function OceanMaterial() {
 
   useFrame(({ clock }) => {
     if (meshRef.current) {
-      // Subtle color shift to simulate light playing on water
+      // Vibrant turquoise color shift — warmer, more saturated
       const t = clock.getElapsedTime();
-      const r = 0.12 + Math.sin(t * 0.2) * 0.02;
-      const g = 0.38 + Math.sin(t * 0.3) * 0.03;
-      const b = 0.65 + Math.sin(t * 0.15) * 0.05;
-      meshRef.current.color.setRGB(r, g, b);
+      const rv = 0.0 + Math.sin(t * 0.2) * 0.02;
+      const gv = 0.52 + Math.sin(t * 0.3) * 0.04;
+      const bv = 0.58 + Math.sin(t * 0.15) * 0.05;
+      meshRef.current.color.setRGB(rv, gv, bv);
     }
   });
 
   return (
     <meshStandardMaterial
       ref={meshRef}
-      color="#1e6091"
-      metalness={0.1}
+      color="#00897b"
+      metalness={0.08}
       roughness={0.3}
       transparent
-      opacity={0.92}
+      opacity={0.9}
     />
   );
 }
@@ -221,11 +234,11 @@ function OceanSurface() {
     <mesh ref={meshRef} position={[0, -2.8, 0]} rotation={[-Math.PI / 2, 0, 0]}>
       <planeGeometry args={[300, 300, 80, 80]} />
       <meshStandardMaterial
-        color="#0c4a6e"
-        metalness={0.15}
+        color="#00838f"
+        metalness={0.1}
         roughness={0.25}
         transparent
-        opacity={0.6}
+        opacity={0.55}
       />
     </mesh>
   );
@@ -233,17 +246,33 @@ function OceanSurface() {
 
 function Clouds() {
   const clouds = useMemo(() => {
-    const items: { x: number; y: number; z: number; scaleX: number; scaleZ: number; opacity: number }[] = [];
-    for (let i = 0; i < 20; i++) {
-      const angle = (i / 20) * Math.PI * 2 + Math.random() * 0.5;
-      const dist = 30 + Math.random() * 50;
+    const items: {
+      x: number;
+      y: number;
+      z: number;
+      puffs: { dx: number; dy: number; dz: number; radius: number }[];
+      opacity: number;
+    }[] = [];
+    for (let i = 0; i < 18; i++) {
+      const angle = (i / 18) * Math.PI * 2 + Math.random() * 0.5;
+      const dist = 35 + Math.random() * 45;
+      // Each cloud is a cluster of 3-5 spheres for a fluffy look
+      const puffCount = 3 + Math.floor(Math.random() * 3);
+      const puffs: { dx: number; dy: number; dz: number; radius: number }[] = [];
+      for (let p = 0; p < puffCount; p++) {
+        puffs.push({
+          dx: (Math.random() - 0.5) * 4,
+          dy: (Math.random() - 0.5) * 1,
+          dz: (Math.random() - 0.5) * 2,
+          radius: 1.2 + Math.random() * 2,
+        });
+      }
       items.push({
         x: Math.cos(angle) * dist,
-        y: 12 + Math.random() * 8,
+        y: 14 + Math.random() * 8,
         z: Math.sin(angle) * dist,
-        scaleX: 3 + Math.random() * 6,
-        scaleZ: 2 + Math.random() * 3,
-        opacity: 0.15 + Math.random() * 0.25,
+        puffs,
+        opacity: 0.35 + Math.random() * 0.3,
       });
     }
     return items;
@@ -252,10 +281,14 @@ function Clouds() {
   return (
     <group>
       {clouds.map((c, i) => (
-        <mesh key={i} position={[c.x, c.y, c.z]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[c.scaleX, c.scaleZ]} />
-          <meshBasicMaterial color="#ffffff" transparent opacity={c.opacity} depthWrite={false} />
-        </mesh>
+        <group key={i} position={[c.x, c.y, c.z]}>
+          {c.puffs.map((puff, pi) => (
+            <mesh key={pi} position={[puff.dx, puff.dy, puff.dz]}>
+              <sphereGeometry args={[puff.radius, 6, 5]} />
+              <meshBasicMaterial color="#ffffff" transparent opacity={c.opacity} depthWrite={false} />
+            </mesh>
+          ))}
+        </group>
       ))}
     </group>
   );
