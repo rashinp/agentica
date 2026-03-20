@@ -89,7 +89,7 @@ export default function App() {
   return (
     <div style={{ width: "100vw", height: "100vh" }}>
       <Canvas shadows="soft" camera={{ position: [12, 25, 35], fov: 50 }} style={{ background: "#87CEEB" }}>
-        <SceneLighting />
+        <SceneLighting season={worldState.season?.current} />
         <Island worldState={worldState} onSelectTile={setSelectedTile} />
         <MockDevelopedIsland />
         {/* MapControls: left-click drag = pan, right-click drag = rotate, scroll = zoom */}

@@ -63,6 +63,30 @@ function terrainSideColor(terrain: string, q: number, r: number): string {
   }
 }
 
+// Darken a CSS color by a factor (0=black, 1=original)
+function darkenColor(color: string, factor: number): string {
+  // Handle rgb(...) format
+  const rgbMatch = color.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
+  if (rgbMatch) {
+    const r = Math.round(parseInt(rgbMatch[1]) * factor);
+    const g = Math.round(parseInt(rgbMatch[2]) * factor);
+    const b = Math.round(parseInt(rgbMatch[3]) * factor);
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+  // Handle hex format
+  if (color.startsWith("#")) {
+    const hex = color.slice(1);
+    const bigint = parseInt(hex.length === 3
+      ? hex.split("").map(c => c + c).join("")
+      : hex, 16);
+    const r = Math.round(((bigint >> 16) & 255) * factor);
+    const g = Math.round(((bigint >> 8) & 255) * factor);
+    const b = Math.round((bigint & 255) * factor);
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+  return color;
+}
+
 export function hexToWorld(q: number, r: number): [number, number, number] {
   const x = HEX_SIZE * (Math.sqrt(3) * q + (Math.sqrt(3) / 2) * r);
   const z = HEX_SIZE * (3 / 2) * r;
@@ -109,7 +133,15 @@ export function HexTile({ tile, ownerColor, onSelect, isEdge }: HexTileProps) {
     () => terrainSideColor(tile.terrain, q, r),
     [tile.terrain, q, r],
   );
-  const color = hovered ? "#fbbf24" : ownerColor ?? baseColor;
+
+  // Depletion: darken tile color as resources are exhausted
+  const depletionLevel = tile.depletionLevel || 0;
+  const depletionFactor = 1 - depletionLevel / 150; // gradually darken (100 depletion = ~0.33 factor)
+  const adjustedBaseColor = depletionFactor < 0.8
+    ? darkenColor(ownerColor ?? baseColor, depletionFactor)
+    : ownerColor ?? baseColor;
+
+  const color = hovered ? "#fbbf24" : adjustedBaseColor;
   const surfaceY = height; // top of hex relative to group
 
   const isWater = tile.terrain === "water";
@@ -172,6 +204,21 @@ export function HexTile({ tile, ownerColor, onSelect, isEdge }: HexTileProps) {
       )}
       {tile.terrain === "rock" && (
         <RockDecoration q={q} r={r} surfaceY={surfaceY} />
+      )}
+
+      {/* ---- Depletion overlay ---- */}
+      {depletionLevel > 50 && !isWater && (
+        <mesh position={[0, height / 2 + 0.01, 0]}>
+          <cylinderGeometry args={[topRadius * 0.99, bottomRadius * 0.99, 0.02, 6]} />
+          <meshStandardMaterial
+            color={depletionLevel >= 100 ? "#6b7280" : "#78716c"}
+            transparent
+            opacity={depletionLevel >= 100 ? 0.7 : Math.min(0.5, (depletionLevel - 50) / 100)}
+            roughness={1}
+            flatShading
+            depthWrite={false}
+          />
+        </mesh>
       )}
 
       {/* ---- Resource indicator ---- */}

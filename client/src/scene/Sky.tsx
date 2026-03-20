@@ -5,18 +5,100 @@ import {
   Mesh,
   MeshStandardMaterial,
 } from "three";
+import type { Season } from "@agentica/shared";
 
-/** Sun direction — shared between the drei Sky and the key directional light */
-const SUN_POSITION: [number, number, number] = [15, 25, 10];
+interface SceneLightingProps {
+  season?: Season;
+}
 
-export function SceneLighting() {
+/** Season-specific lighting configurations */
+const SEASON_LIGHTING: Record<Season, {
+  sunPosition: [number, number, number];
+  keyColor: string;
+  keyIntensity: number;
+  fillColor: string;
+  fillIntensity: number;
+  skyColor: string;
+  groundColor: string;
+  ambientIntensity: number;
+  fogColor: string;
+  fogNear: number;
+  fogFar: number;
+  turbidity: number;
+  rayleigh: number;
+}> = {
+  spring: {
+    sunPosition: [15, 25, 10],
+    keyColor: "#fff7ed",
+    keyIntensity: 1.6,
+    fillColor: "#bfdbfe",
+    fillIntensity: 0.45,
+    skyColor: "#87CEEB",
+    groundColor: "#2d5a1e",
+    ambientIntensity: 0.4,
+    fogColor: "#c8e6c9",
+    fogNear: 45,
+    fogFar: 120,
+    turbidity: 6,
+    rayleigh: 2,
+  },
+  summer: {
+    sunPosition: [15, 30, 10],
+    keyColor: "#fffbeb",
+    keyIntensity: 1.8,
+    fillColor: "#bfdbfe",
+    fillIntensity: 0.35,
+    skyColor: "#87CEEB",
+    groundColor: "#1e3a5f",
+    ambientIntensity: 0.35,
+    fogColor: "#b0d4f1",
+    fogNear: 50,
+    fogFar: 130,
+    turbidity: 8,
+    rayleigh: 2,
+  },
+  autumn: {
+    sunPosition: [12, 18, 10],
+    keyColor: "#fef3c7",
+    keyIntensity: 1.4,
+    fillColor: "#c4a882",
+    fillIntensity: 0.4,
+    skyColor: "#d4a574",
+    groundColor: "#3a2a1e",
+    ambientIntensity: 0.35,
+    fogColor: "#dfc9a8",
+    fogNear: 35,
+    fogFar: 110,
+    turbidity: 10,
+    rayleigh: 1.5,
+  },
+  winter: {
+    sunPosition: [15, 15, 10],
+    keyColor: "#dbeafe",
+    keyIntensity: 1.0,
+    fillColor: "#94a3b8",
+    fillIntensity: 0.5,
+    skyColor: "#94a3b8",
+    groundColor: "#1e293b",
+    ambientIntensity: 0.3,
+    fogColor: "#c8d6e5",
+    fogNear: 25,
+    fogFar: 80,
+    turbidity: 12,
+    rayleigh: 0.8,
+  },
+};
+
+export function SceneLighting({ season }: SceneLightingProps) {
+  const cfg = SEASON_LIGHTING[season || "summer"];
+
   return (
     <>
       {/* Procedural sky with sun disc */}
       <Sky
-        sunPosition={SUN_POSITION}
-        turbidity={8}
-        rayleigh={2}
+        sunPosition={cfg.sunPosition}
+        turbidity={cfg.turbidity}
+        rayleigh={cfg.rayleigh}
         mieCoefficient={0.005}
         mieDirectionalG={0.8}
       />
@@ -28,9 +110,9 @@ export function SceneLighting() {
 
       {/* Key light (sun) — warm, casts shadows */}
       <directionalLight
-        position={SUN_POSITION}
-        intensity={1.6}
-        color="#fff7ed"
+        position={cfg.sunPosition}
+        intensity={cfg.keyIntensity}
+        color={cfg.keyColor}
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
@@ -47,15 +129,15 @@ export function SceneLighting() {
       {/* Fill light — cooler, opposite side, no shadows */}
       <directionalLight
         position={[-12, 15, -8]}
-        intensity={0.4}
-        color="#bfdbfe"
+        intensity={cfg.fillIntensity}
+        color={cfg.fillColor}
       />
 
       {/* Hemisphere light — sky/ground ambient */}
-      <hemisphereLight args={["#87CEEB", "#1e3a5f", 0.35]} />
+      <hemisphereLight args={[cfg.skyColor, cfg.groundColor, cfg.ambientIntensity]} />
 
       {/* Atmospheric fog — blends into sky */}
-      <fog attach="fog" args={["#b0d4f1", 40, 120]} />
+      <fog attach="fog" args={[cfg.fogColor, cfg.fogNear, cfg.fogFar]} />
 
       {/* Ocean */}
       <Ocean />
