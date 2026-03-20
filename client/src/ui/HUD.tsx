@@ -48,6 +48,12 @@ export function HUD({ worldState, connected }: HUDProps) {
         </div>
       )}
 
+      {worldState.disasters && worldState.disasters.length > 0 && (
+        <div style={{ color: "#ef4444", marginTop: 4, fontWeight: "bold", fontSize: 12 }}>
+          DISASTER: {worldState.disasters[0].type.toUpperCase()} (severity {worldState.disasters[0].severity})
+        </div>
+      )}
+
       <div style={{ marginTop: 8, color: connected ? "#4ade80" : "#ef4444" }}>
         {connected ? "LIVE" : "DISCONNECTED"}
       </div>

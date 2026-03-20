@@ -19,9 +19,10 @@ import { TechPanel } from "./ui/TechPanel";
 import { EspionagePanel } from "./ui/EspionagePanel";
 import { GovernancePanel } from "./ui/GovernancePanel";
 import { BankingPanel } from "./ui/BankingPanel";
+import { HistoryPanel } from "./ui/HistoryPanel";
 import type { Tile, ResourceType } from "@agentica/shared";
 
-type InfoTab = "military" | "trade" | "diplomacy" | "tech" | "espionage" | "governance" | "banking";
+type InfoTab = "military" | "trade" | "diplomacy" | "tech" | "espionage" | "governance" | "banking" | "history";
 
 const TAB_CONFIG: { id: InfoTab; label: string; color: string }[] = [
   { id: "military", label: "Military", color: "#ef4444" },
@@ -31,6 +32,7 @@ const TAB_CONFIG: { id: InfoTab; label: string; color: string }[] = [
   { id: "espionage", label: "Espionage", color: "#8b5cf6" },
   { id: "governance", label: "Govern", color: "#34d399" },
   { id: "banking", label: "Banking", color: "#fbbf24" },
+  { id: "history", label: "History", color: "#94a3b8" },
 ];
 
 type CameraPreset = "overview" | "closeup" | "top" | "island1" | "island2";
@@ -208,6 +210,7 @@ export default function App() {
           {activeTab === "espionage" && <EspionagePanel worldState={worldState} />}
           {activeTab === "governance" && <GovernancePanel worldState={worldState} />}
           {activeTab === "banking" && <BankingPanel worldState={worldState} />}
+          {activeTab === "history" && <HistoryPanel worldState={worldState} />}
         </div>
       )}
     </div>

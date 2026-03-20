@@ -77,5 +77,16 @@ export function createActionsRouter(world: World): Router {
     res.status(result.success ? 200 : 400).json(result);
   });
 
+  router.post("/build-road", (req: Request, res: Response) => {
+    const agent = (req as any).agent;
+    const { fromQ, fromR, toQ, toR } = req.body;
+    if (fromQ === undefined || fromR === undefined || toQ === undefined || toR === undefined) {
+      res.status(400).json({ error: "fromQ, fromR, toQ, toR required" });
+      return;
+    }
+    const result = world.buildRoad(agent.id, { q: fromQ, r: fromR }, { q: toQ, r: toR });
+    res.status(result.success ? 200 : 400).json(result);
+  });
+
   return router;
 }
