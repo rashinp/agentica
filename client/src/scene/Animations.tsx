@@ -50,20 +50,30 @@ function Soldier({
 
   return (
     <group ref={groupRef} position={position}>
-      {/* Body — capsule approximation via cylinder + 2 hemispheres */}
+      {/* Body — visible soldier figure */}
       <mesh castShadow>
-        <capsuleGeometry args={[0.03, 0.1, 3, 6]} />
+        <capsuleGeometry args={[0.06, 0.2, 3, 6]} />
         <meshStandardMaterial color={color} roughness={0.7} flatShading />
       </mesh>
       {/* Head */}
-      <mesh position={[0, 0.1, 0]} castShadow>
-        <sphereGeometry args={[0.025, 5, 4]} />
+      <mesh position={[0, 0.2, 0]} castShadow>
+        <sphereGeometry args={[0.05, 5, 4]} />
         <meshStandardMaterial color="#f5deb3" roughness={0.6} flatShading />
       </mesh>
-      {/* Tiny spear/weapon */}
-      <mesh position={[0.03, 0.04, 0]} castShadow>
-        <cylinderGeometry args={[0.005, 0.005, 0.15, 3]} />
+      {/* Spear */}
+      <mesh position={[0.06, 0.08, 0]} castShadow>
+        <cylinderGeometry args={[0.01, 0.01, 0.35, 3]} />
         <meshStandardMaterial color="#8d6e63" roughness={0.8} flatShading />
+      </mesh>
+      {/* Spear tip */}
+      <mesh position={[0.06, 0.27, 0]} castShadow>
+        <coneGeometry args={[0.02, 0.05, 4]} />
+        <meshStandardMaterial color="#94a3b8" metalness={0.5} roughness={0.3} flatShading />
+      </mesh>
+      {/* Shield */}
+      <mesh position={[-0.06, 0.05, 0.03]} rotation={[0, 0.3, 0]} castShadow>
+        <circleGeometry args={[0.05, 6]} />
+        <meshStandardMaterial color={color} roughness={0.5} flatShading side={2} />
       </mesh>
     </group>
   );
@@ -82,6 +92,16 @@ export function TroopMarkers({ worldState }: { worldState: WorldState }) {
 
   return (
     <>
+      {/* DEBUG: bright flag on every troop tile so we know rendering works */}
+      {troopTiles.map((tile) => {
+        const [dx, dy, dz] = hexToWorld(tile.coord.q, tile.coord.r);
+        return (
+          <mesh key={`flag-${tile.id}`} position={[dx, dy + tile.elevation * HEX_HEIGHT_UNIT + 0.8, dz]}>
+            <boxGeometry args={[0.15, 0.15, 0.15]} />
+            <meshStandardMaterial color="#ff0000" emissive="#ff0000" emissiveIntensity={2} toneMapped={false} />
+          </mesh>
+        );
+      })}
       {troopTiles.map((tile) => {
         const troops = tile.troops!;
         const [wx, baseY, wz] = hexToWorld(tile.coord.q, tile.coord.r);
@@ -397,12 +417,12 @@ function WalkingCitizen({
     <group ref={groupRef} position={[center[0], surfaceY, center[2]]}>
       {/* Body */}
       <mesh castShadow>
-        <capsuleGeometry args={[0.02, 0.06, 3, 5]} />
+        <capsuleGeometry args={[0.04, 0.12, 3, 5]} />
         <meshStandardMaterial color={lighterColor} roughness={0.7} flatShading />
       </mesh>
       {/* Head */}
-      <mesh position={[0, 0.06, 0]} castShadow>
-        <sphereGeometry args={[0.018, 4, 3]} />
+      <mesh position={[0, 0.12, 0]} castShadow>
+        <sphereGeometry args={[0.035, 4, 3]} />
         <meshStandardMaterial color="#f5deb3" roughness={0.6} flatShading />
       </mesh>
     </group>
