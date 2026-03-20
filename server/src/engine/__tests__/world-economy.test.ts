@@ -15,7 +15,7 @@ describe("World Economy", () => {
    * Returns the agent and the market tile coordinate.
    */
   function setupAgentWithMarket(name: string, ownerSuffix: string) {
-    const agent = world.registerAgent(name, `owner-${ownerSuffix}`, `${name}@test.com`);
+    const agent = world.registerAgent(name, `owner-${ownerSuffix}`, `${name}@test.com`, true);
     agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 50 };
 
     // Find a grass tile and claim it
@@ -37,7 +37,7 @@ describe("World Economy", () => {
     });
 
     it("succeeds without a market but with 25% tax", () => {
-      const agent = world.registerAgent("NoMarket", "owner-nm", "nm@test.com");
+      const agent = world.registerAgent("NoMarket", "owner-nm", "nm@test.com", true);
       agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 50, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
 
       const grassTile = world.getTiles().find(t => t.terrain === "grass" && t.ownerId === null);
@@ -89,7 +89,7 @@ describe("World Economy", () => {
       const { agent: seller } = setupAgentWithMarket("Seller2", "s2");
 
       // Buyer has no market — pays 25% more
-      const buyer = world.registerAgent("NoBuyMarket", "owner-nbm", "nbm@test.com");
+      const buyer = world.registerAgent("NoBuyMarket", "owner-nbm", "nbm@test.com", true);
       buyer.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 50, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
 
       world.listTrade(seller.id, "food", 10, "wood", 5);

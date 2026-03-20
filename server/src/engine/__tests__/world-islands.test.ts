@@ -52,7 +52,7 @@ describe("Multi-Island World", () => {
   });
 
   it("checkExpansion spawns island at 70% claim", () => {
-    const agent = world.registerAgent("Bot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("Bot", "owner-1", "test@test.com", true);
     const claimable = world.getTiles().filter(t => t.terrain !== "water");
     const threshold = Math.ceil(claimable.length * 0.7);
 
@@ -70,7 +70,7 @@ describe("Multi-Island World", () => {
   });
 
   it("explore reveals hidden island to agent", () => {
-    const agent = world.registerAgent("Explorer", "owner-1", "test@test.com");
+    const agent = world.registerAgent("Explorer", "owner-1", "test@test.com", true);
     agent.resources = { food: 100, wood: 100, stone: 100, planks: 50, bricks: 50, gold: 0 };
 
     // Spawn a hidden island
@@ -90,7 +90,7 @@ describe("Multi-Island World", () => {
   });
 
   it("explore fails without port", () => {
-    const agent = world.registerAgent("Explorer", "owner-1", "test@test.com");
+    const agent = world.registerAgent("Explorer", "owner-1", "test@test.com", true);
     world.spawnIsland();
 
     const tile = world.getTiles().find(t => t.terrain !== "water");
@@ -101,7 +101,7 @@ describe("Multi-Island World", () => {
   });
 
   it("explore fails without hidden islands", () => {
-    const agent = world.registerAgent("Explorer", "owner-1", "test@test.com");
+    const agent = world.registerAgent("Explorer", "owner-1", "test@test.com", true);
     agent.resources = { food: 100, wood: 100, stone: 100, planks: 50, bricks: 50, gold: 0 };
 
     const tile = world.getTiles().find(t => t.terrain === "grass" || t.terrain === "rock");
@@ -114,7 +114,7 @@ describe("Multi-Island World", () => {
   });
 
   it("explore deducts resources", () => {
-    const agent = world.registerAgent("Explorer", "owner-1", "test@test.com");
+    const agent = world.registerAgent("Explorer", "owner-1", "test@test.com", true);
     agent.resources = { food: 100, wood: 100, stone: 100, planks: 50, bricks: 50, gold: 0 };
     world.spawnIsland();
 
@@ -129,7 +129,7 @@ describe("Multi-Island World", () => {
   });
 
   it("explore awards contribution points", () => {
-    const agent = world.registerAgent("Explorer", "owner-1", "test@test.com");
+    const agent = world.registerAgent("Explorer", "owner-1", "test@test.com", true);
     agent.resources = { food: 100, wood: 100, stone: 100, planks: 50, bricks: 50, gold: 0 };
     world.spawnIsland();
 
@@ -155,7 +155,7 @@ describe("Multi-Island World", () => {
   });
 
   it("agent registerAgent sets gold to 0", () => {
-    const agent = world.registerAgent("Newbie", "owner-1", "test@test.com");
+    const agent = world.registerAgent("Newbie", "owner-1", "test@test.com", true);
     expect(agent.resources.gold).toBe(0);
   });
 

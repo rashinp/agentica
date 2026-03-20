@@ -9,7 +9,7 @@ function setupBankingAgent(
   name = "Banker",
   ownerId = "owner-banker",
 ) {
-  const agent = world.registerAgent(name, ownerId, `${name}@test.com`);
+  const agent = world.registerAgent(name, ownerId, `${name}@test.com`, true);
   const grassTiles = world
     .getTiles()
     .filter((t) => t.terrain === "grass" && t.ownerId === null);
@@ -59,7 +59,7 @@ function setupBasicAgent(
   name = "Borrower",
   ownerId = "owner-borrower",
 ) {
-  const agent = world.registerAgent(name, ownerId, `${name}@test.com`);
+  const agent = world.registerAgent(name, ownerId, `${name}@test.com`, true);
   const grassTiles = world
     .getTiles()
     .filter((t) => t.terrain === "grass" && t.ownerId === null);
@@ -369,7 +369,7 @@ describe("World — Banking & Debt", () => {
   });
 
   it("creditScore starts at 100 for new agents", () => {
-    const agent = world.registerAgent("NewAgent", "owner-new", "new@test.com");
+    const agent = world.registerAgent("NewAgent", "owner-new", "new@test.com", true);
     expect(agent.creditScore).toBe(100);
   });
 });

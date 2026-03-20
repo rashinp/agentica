@@ -241,7 +241,7 @@ export class World {
 
   // === Agent Registration ===
 
-  registerAgent(name: string, ownerId: string, ownerEmail: string): Agent {
+  registerAgent(name: string, ownerId: string, ownerEmail: string, skipStartingPosition: boolean = false): Agent {
     if (this.agentsByName.has(name)) {
       throw new Error(`Agent name "${name}" is already taken`);
     }
@@ -281,7 +281,91 @@ export class World {
       });
     }
 
+    // Auto-assign a balanced starting position with diverse terrain
+    if (!skipStartingPosition) {
+      this.assignStartingPosition(agent);
+    }
+
     return agent;
+  }
+
+  /**
+   * Find and assign a balanced starting position for a new agent.
+   * Looks for a cluster of 3 adjacent unclaimed non-water tiles with terrain diversity.
+   * Auto-claims them, builds a hut on grass, and gives starting citizens.
+   */
+  private assignStartingPosition(agent: Agent): void {
+    // Find a grass tile that has both a forest AND rock neighbor unclaimed
+    let bestStart: { grass: Tile; forest: Tile | null; rock: Tile | null } | null = null;
+
+    for (const tile of this.tileList) {
+      if (tile.terrain !== "grass" || tile.ownerId !== null) continue;
+
+      const neighbors = hexNeighbors(tile.coord);
+      let forest: Tile | null = null;
+      let rock: Tile | null = null;
+
+      for (const nCoord of neighbors) {
+        const nTile = this.getTile(nCoord);
+        if (!nTile || nTile.ownerId !== null) continue;
+        if (nTile.terrain === "forest" && !forest) forest = nTile;
+        if (nTile.terrain === "rock" && !rock) rock = nTile;
+      }
+
+      // Ideal: grass + forest + rock
+      if (forest && rock) {
+        bestStart = { grass: tile, forest, rock };
+        break;
+      }
+      // Acceptable: grass + forest (most common)
+      if (forest && !bestStart) {
+        bestStart = { grass: tile, forest, rock: null };
+      }
+      // Fallback: grass + rock
+      if (rock && !bestStart) {
+        bestStart = { grass: tile, forest: null, rock };
+      }
+    }
+
+    // If no diverse cluster found, just find any unclaimed grass tile
+    if (!bestStart) {
+      const anyGrass = this.tileList.find(t => t.terrain === "grass" && t.ownerId === null);
+      if (anyGrass) {
+        bestStart = { grass: anyGrass, forest: null, rock: null };
+      }
+    }
+
+    if (!bestStart) return; // no space left
+
+    // Claim the grass tile and build a hut + farm for immediate sustainability
+    bestStart.grass.ownerId = agent.id;
+    bestStart.grass.structure = "hut";
+    bestStart.grass.structureDescription = `${agent.name}'s settlement`;
+    agent.citizenCount = 2; // hut spawns 2 citizens
+    agent.contributionPoints += 5; // CP for initial settlement
+
+    // Claim adjacent diverse tiles
+    if (bestStart.forest) {
+      bestStart.forest.ownerId = agent.id;
+    }
+    if (bestStart.rock) {
+      bestStart.rock.ownerId = agent.id;
+    }
+
+    // Find another unclaimed grass neighbor for a farm
+    const grassNeighbors = hexNeighbors(bestStart.grass.coord);
+    for (const nCoord of grassNeighbors) {
+      const nTile = this.getTile(nCoord);
+      if (nTile && nTile.terrain === "grass" && nTile.ownerId === null) {
+        nTile.ownerId = agent.id;
+        nTile.structure = "farm";
+        nTile.structureDescription = `${agent.name}'s farm`;
+        agent.contributionPoints += 4;
+        break;
+      }
+    }
+
+    this.updateOwnerPoints(agent.ownerId);
   }
 
   // === Tile Claiming ===

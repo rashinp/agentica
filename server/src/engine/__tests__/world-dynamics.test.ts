@@ -14,7 +14,7 @@ describe("World Dynamics — Phase D", () => {
 
   // Helper: register an agent and give it some tiles + structures
   function setupAgent(name: string) {
-    const agent = world.registerAgent(name, `owner-${name}`, `${name}@test.com`);
+    const agent = world.registerAgent(name, `owner-${name}`, `${name}@test.com`, true);
     const landTiles = world.getTiles().filter(t => t.terrain !== "water" && t.ownerId === null);
     // Claim first available tile
     if (landTiles.length > 0) {
@@ -351,7 +351,7 @@ describe("World Dynamics — Phase D", () => {
       const fed = world.getAgent(agent.id)!;
 
       // Now compare with a starving agent
-      const agent2 = world.registerAgent("StarvingBot", "owner-starving", "starving@test.com");
+      const agent2 = world.registerAgent("StarvingBot", "owner-starving", "starving@test.com", true);
       agent2.resources.food = 0;
       agent2.citizenCount = 10;
       // Claim a tile for this agent

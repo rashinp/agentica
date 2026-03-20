@@ -11,7 +11,7 @@ function setupNationAgent(
   name = "NationFounder",
   ownerId = "owner-nation",
 ) {
-  const agent = world.registerAgent(name, ownerId, `${name}@test.com`);
+  const agent = world.registerAgent(name, ownerId, `${name}@test.com`, true);
   const grassTiles = world
     .getTiles()
     .filter((t) => t.terrain === "grass" && t.ownerId === null);
@@ -66,7 +66,7 @@ function setupBasicAgent(
   name = "BasicBot",
   ownerId = "owner-basic",
 ) {
-  const agent = world.registerAgent(name, ownerId, `${name}@test.com`);
+  const agent = world.registerAgent(name, ownerId, `${name}@test.com`, true);
   const grassTiles = world
     .getTiles()
     .filter((t) => t.terrain === "grass" && t.ownerId === null);

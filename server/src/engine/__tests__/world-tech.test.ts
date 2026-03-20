@@ -7,7 +7,7 @@ import type { TechId } from "@agentica/shared";
  * Returns the agent and the library tile coordinate.
  */
 function setupAgentWithLibrary(world: World, name = "Researcher", ownerId = "owner-1") {
-  const agent = world.registerAgent(name, ownerId, `${name}@test.com`);
+  const agent = world.registerAgent(name, ownerId, `${name}@test.com`, true);
   const grassTiles = world.getTiles().filter(t => t.terrain === "grass" && t.ownerId === null);
 
   // Claim 3 adjacent grass tiles
@@ -55,7 +55,7 @@ describe("World — Technology Tree & Research", () => {
   });
 
   it("startResearch fails without library", () => {
-    const agent = world.registerAgent("NoLib", "owner-1", "nolib@test.com");
+    const agent = world.registerAgent("NoLib", "owner-1", "nolib@test.com", true);
     const grassTiles = world.getTiles().filter(t => t.terrain === "grass" && t.ownerId === null);
     world.claimTile(agent.id, grassTiles[0].coord);
     agent.resources.iron_ore = 100;
@@ -202,7 +202,7 @@ describe("World — Technology Tree & Research", () => {
   });
 
   it("cannot build forge without iron_working tech", () => {
-    const agent = world.registerAgent("NoTech", "owner-2", "notech@test.com");
+    const agent = world.registerAgent("NoTech", "owner-2", "notech@test.com", true);
     const rockTiles = world.getTiles().filter(t => t.terrain === "rock" && t.ownerId === null);
     if (rockTiles.length > 0) {
       world.claimTile(agent.id, rockTiles[0].coord);
@@ -408,13 +408,13 @@ describe("World — Technology Tree & Research", () => {
   // === registerAgent includes new fields ===
 
   it("registerAgent includes creditScore and nationId", () => {
-    const agent = world.registerAgent("NewBot", "owner-1", "new@test.com");
+    const agent = world.registerAgent("NewBot", "owner-1", "new@test.com", true);
     expect(agent.creditScore).toBe(100);
     expect(agent.nationId).toBeNull();
   });
 
   it("registerAgent includes new resource types", () => {
-    const agent = world.registerAgent("NewBot", "owner-1", "new@test.com");
+    const agent = world.registerAgent("NewBot", "owner-1", "new@test.com", true);
     expect(agent.resources.iron_ore).toBe(0);
     expect(agent.resources.iron_bars).toBe(0);
     expect(agent.resources.tools).toBe(0);

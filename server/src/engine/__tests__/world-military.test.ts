@@ -13,7 +13,7 @@ describe("World Military", () => {
 
   /** Helper: register agent, give resources, claim a grass tile and build barracks on it. */
   function setupAgentWithBarracks(name: string, ownerSuffix: string) {
-    const agent = world.registerAgent(name, `owner-${ownerSuffix}`, `${name}@test.com`);
+    const agent = world.registerAgent(name, `owner-${ownerSuffix}`, `${name}@test.com`, true);
     agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 0, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
 
     // Find a grass tile and claim it
@@ -52,7 +52,7 @@ describe("World Military", () => {
     });
 
     it("fails without barracks", () => {
-      const agent = world.registerAgent("NoBarracks", "owner-nb", "nb@test.com");
+      const agent = world.registerAgent("NoBarracks", "owner-nb", "nb@test.com", true);
       agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 0, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
       const grassTile = world.getTiles().find(t => t.terrain === "grass" && t.ownerId === null);
       world.claimTile(agent.id, grassTile!.coord);
@@ -167,8 +167,8 @@ describe("World Military", () => {
 
   describe("declareWar", () => {
     it("creates a declaration with 3-tick delay", () => {
-      const agent1 = world.registerAgent("Aggressor", "owner-w1", "w1@test.com");
-      const agent2 = world.registerAgent("Defender", "owner-w2", "w2@test.com");
+      const agent1 = world.registerAgent("Aggressor", "owner-w1", "w1@test.com", true);
+      const agent2 = world.registerAgent("Defender", "owner-w2", "w2@test.com", true);
 
       const result = world.declareWar(agent1.id, agent2.id);
       expect(result.success).toBe(true);
@@ -181,15 +181,15 @@ describe("World Military", () => {
     });
 
     it("costs -5 IP to attacker", () => {
-      const agent1 = world.registerAgent("Warmonger", "owner-w3", "w3@test.com");
-      const agent2 = world.registerAgent("Peaceful", "owner-w4", "w4@test.com");
+      const agent1 = world.registerAgent("Warmonger", "owner-w3", "w3@test.com", true);
+      const agent2 = world.registerAgent("Peaceful", "owner-w4", "w4@test.com", true);
       const ipBefore = agent1.influencePoints;
       world.declareWar(agent1.id, agent2.id);
       expect(agent1.influencePoints).toBe(ipBefore - 5);
     });
 
     it("cannot declare war on yourself", () => {
-      const agent = world.registerAgent("SelfWar", "owner-sw", "sw@test.com");
+      const agent = world.registerAgent("SelfWar", "owner-sw", "sw@test.com", true);
       const result = world.declareWar(agent.id, agent.id);
       expect(result.success).toBe(false);
     });
@@ -202,7 +202,7 @@ describe("World Military", () => {
       const { agent: agent1, barracksCoord } = setupAgentWithBarracks("Att1", "a1");
       world.trainTroops(agent1.id, barracksCoord);
 
-      const agent2 = world.registerAgent("Def1", "owner-a2", "a2@test.com");
+      const agent2 = world.registerAgent("Def1", "owner-a2", "a2@test.com", true);
       // Claim a tile adjacent to agent1's barracks for agent2
       const neighbors = hexNeighbors(barracksCoord);
       let targetCoord: HexCoord | null = null;
@@ -225,7 +225,7 @@ describe("World Military", () => {
       const { agent: agent1, barracksCoord } = setupAgentWithBarracks("Att2", "a3");
       world.trainTroops(agent1.id, barracksCoord);
 
-      const agent2 = world.registerAgent("Def2", "owner-a4", "a4@test.com");
+      const agent2 = world.registerAgent("Def2", "owner-a4", "a4@test.com", true);
       const neighbors = hexNeighbors(barracksCoord);
       let targetCoord: HexCoord | null = null;
       for (const n of neighbors) {
@@ -249,7 +249,7 @@ describe("World Military", () => {
       const { agent: agent1, barracksCoord } = setupAgentWithBarracks("Att3", "a5");
       world.trainTroops(agent1.id, barracksCoord);
 
-      const agent2 = world.registerAgent("Def3", "owner-a6", "a6@test.com");
+      const agent2 = world.registerAgent("Def3", "owner-a6", "a6@test.com", true);
       const neighbors = hexNeighbors(barracksCoord);
       let targetCoord: HexCoord | null = null;
       for (const n of neighbors) {
@@ -306,7 +306,7 @@ describe("World Military", () => {
         world.trainTroops(agent1.id, barracksCoord);
       }
 
-      const agent2 = world.registerAgent("Besieged", "owner-s2", "s2@test.com");
+      const agent2 = world.registerAgent("Besieged", "owner-s2", "s2@test.com", true);
       const neighbors = hexNeighbors(barracksCoord);
       let targetCoord: HexCoord | null = null;
       for (const n of neighbors) {
@@ -402,8 +402,8 @@ describe("World Military", () => {
 
   describe("getWorldState with military data", () => {
     it("returns sieges and warDeclarations", () => {
-      const agent1 = world.registerAgent("A1", "owner-g1", "g1@test.com");
-      const agent2 = world.registerAgent("A2", "owner-g2", "g2@test.com");
+      const agent1 = world.registerAgent("A1", "owner-g1", "g1@test.com", true);
+      const agent2 = world.registerAgent("A2", "owner-g2", "g2@test.com", true);
       world.declareWar(agent1.id, agent2.id);
 
       const state = world.getWorldState();

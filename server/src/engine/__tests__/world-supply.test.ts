@@ -13,7 +13,7 @@ function setupAgentWithTech(
   ownerId: string,
   techs: TechId[] = [],
 ) {
-  const agent = world.registerAgent(name, ownerId, `${name}@test.com`);
+  const agent = world.registerAgent(name, ownerId, `${name}@test.com`, true);
 
   // Find several grass tiles and claim them
   const grassTiles = world.getTiles().filter(t => t.terrain === "grass" && t.ownerId === null);
@@ -386,7 +386,7 @@ describe("World — Advanced Supply Chains", () => {
 
   describe("Tool bonus", () => {
     it("tools increase farm output", () => {
-      const agent = world.registerAgent("Farmer", "owner-9", "farmer@test.com");
+      const agent = world.registerAgent("Farmer", "owner-9", "farmer@test.com", true);
       const grassTiles = world.getTiles().filter(t => t.terrain === "grass" && t.ownerId === null);
       const claimed: HexCoord[] = [];
       for (const tile of grassTiles) {
@@ -422,7 +422,7 @@ describe("World — Advanced Supply Chains", () => {
     });
 
     it("tools increase mine output", () => {
-      const agent = world.registerAgent("Miner", "owner-10", "miner@test.com");
+      const agent = world.registerAgent("Miner", "owner-10", "miner@test.com", true);
 
       // Find and claim a rock tile
       const rockTile = world.getTiles().find(t => t.terrain === "rock" && t.ownerId === null);
@@ -460,7 +460,7 @@ describe("World — Advanced Supply Chains", () => {
         world, "Attacker", "owner-11", ["iron_working", "siege_tactics", "advanced_weapons"]
       );
 
-      const defender = world.registerAgent("Defender", "owner-12", "defender@test.com");
+      const defender = world.registerAgent("Defender", "owner-12", "defender@test.com", true);
       defender.resources.food = 5000;
 
       // Find a grass tile for attacker's barracks
@@ -553,7 +553,7 @@ describe("World — Advanced Supply Chains", () => {
         world, "Besieger", "owner-13", ["iron_working", "siege_tactics"]
       );
 
-      const defender = world.registerAgent("WallBuilder", "owner-14", "wall@test.com");
+      const defender = world.registerAgent("WallBuilder", "owner-14", "wall@test.com", true);
       defender.resources.food = 5000;
       defender.resources.bricks = 100;
 

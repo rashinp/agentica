@@ -11,7 +11,7 @@ function setupSpyAgent(
   name = "SpyMaster",
   ownerId = "owner-spy",
 ) {
-  const agent = world.registerAgent(name, ownerId, `${name}@test.com`);
+  const agent = world.registerAgent(name, ownerId, `${name}@test.com`, true);
   const grassTiles = world
     .getTiles()
     .filter((t) => t.terrain === "grass" && t.ownerId === null);
@@ -71,7 +71,7 @@ function setupTargetAgent(
   name = "TargetBot",
   ownerId = "owner-target",
 ) {
-  const agent = world.registerAgent(name, ownerId, `${name}@test.com`);
+  const agent = world.registerAgent(name, ownerId, `${name}@test.com`, true);
   const grassTiles = world
     .getTiles()
     .filter((t) => t.terrain === "grass" && t.ownerId === null);
@@ -126,7 +126,7 @@ describe("World — Espionage System", () => {
   });
 
   it("sendSpy fails without intelligence_post", () => {
-    const agent = world.registerAgent("NoPost", "owner-np", "nopost@test.com");
+    const agent = world.registerAgent("NoPost", "owner-np", "nopost@test.com", true);
     const { agent: target } = setupTargetAgent(world);
 
     const grassTiles = world
@@ -157,7 +157,7 @@ describe("World — Espionage System", () => {
   });
 
   it("sendSpy fails without Writing tech", () => {
-    const agent = world.registerAgent("NoTech", "owner-nt", "notech@test.com");
+    const agent = world.registerAgent("NoTech", "owner-nt", "notech@test.com", true);
     const { agent: target } = setupTargetAgent(world);
 
     const grassTiles = world

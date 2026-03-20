@@ -11,8 +11,8 @@ describe("World Diplomacy", () => {
 
   /** Helper: register two agents for diplomacy tests. */
   function setupTwoAgents() {
-    const agent1 = world.registerAgent("Alpha", "owner-a", "alpha@test.com");
-    const agent2 = world.registerAgent("Beta", "owner-b", "beta@test.com");
+    const agent1 = world.registerAgent("Alpha", "owner-a", "alpha@test.com", true);
+    const agent2 = world.registerAgent("Beta", "owner-b", "beta@test.com", true);
     agent1.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 0 };
     agent2.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 0 };
     return { agent1, agent2 };
@@ -70,7 +70,7 @@ describe("World Diplomacy", () => {
   describe("getTreatyProposals", () => {
     it("returns proposals for a specific agent", () => {
       const { agent1, agent2 } = setupTwoAgents();
-      const agent3 = world.registerAgent("Gamma", "owner-g", "gamma@test.com");
+      const agent3 = world.registerAgent("Gamma", "owner-g", "gamma@test.com", true);
 
       world.proposeTreaty(agent1.id, agent2.id, "non_aggression", 20);
       world.proposeTreaty(agent3.id, agent2.id, "alliance", 30);
@@ -139,7 +139,7 @@ describe("World Diplomacy", () => {
 
     it("fails for wrong agent (not the recipient)", () => {
       const { agent1, agent2 } = setupTwoAgents();
-      const agent3 = world.registerAgent("Gamma", "owner-g", "gamma@test.com");
+      const agent3 = world.registerAgent("Gamma", "owner-g", "gamma@test.com", true);
 
       world.proposeTreaty(agent1.id, agent2.id, "non_aggression", 20);
       const proposals = world.getTreatyProposals(agent2.id);
@@ -324,7 +324,7 @@ describe("World Diplomacy", () => {
 
     it("fails for non-party agent", () => {
       const { agent1, agent2 } = setupTwoAgents();
-      const agent3 = world.registerAgent("Gamma", "owner-g", "gamma@test.com");
+      const agent3 = world.registerAgent("Gamma", "owner-g", "gamma@test.com", true);
 
       world.proposeTreaty(agent1.id, agent2.id, "non_aggression", 50);
       const proposals = world.getTreatyProposals(agent2.id);
@@ -411,7 +411,7 @@ describe("World Diplomacy", () => {
   describe("getActiveTreaties", () => {
     it("returns only active, non-expired treaties", () => {
       const { agent1, agent2 } = setupTwoAgents();
-      const agent3 = world.registerAgent("Gamma", "owner-g", "gamma@test.com");
+      const agent3 = world.registerAgent("Gamma", "owner-g", "gamma@test.com", true);
 
       // Treaty 1: NAP between agent1 and agent2, long duration
       world.proposeTreaty(agent1.id, agent2.id, "non_aggression", 100);

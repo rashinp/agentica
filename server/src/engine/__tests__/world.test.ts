@@ -31,26 +31,26 @@ describe("World", () => {
   });
 
   it("can register an agent", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     expect(agent.name).toBe("TestBot");
     expect(agent.apiKey).toBeDefined();
     expect(agent.citizenCount).toBe(0);
   });
 
   it("rejects duplicate agent names", () => {
-    world.registerAgent("TestBot", "owner-1", "test@test.com");
-    expect(() => world.registerAgent("TestBot", "owner-2", "test2@test.com")).toThrow();
+    world.registerAgent("TestBot", "owner-1", "test@test.com", true);
+    expect(() => world.registerAgent("TestBot", "owner-2", "test2@test.com", true)).toThrow();
   });
 
   it("can claim an unclaimed tile", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const tiles = world.getTiles().filter((t) => t.terrain !== "water");
     const result = world.claimTile(agent.id, tiles[0].coord);
     expect(result.success).toBe(true);
   });
 
   it("cannot claim a water tile", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const waterTile = world.getTiles().find((t) => t.terrain === "water");
     if (waterTile) {
       const result = world.claimTile(agent.id, waterTile.coord);
@@ -59,8 +59,8 @@ describe("World", () => {
   });
 
   it("cannot claim a tile owned by another agent", () => {
-    const agent1 = world.registerAgent("Bot1", "owner-1", "test1@test.com");
-    const agent2 = world.registerAgent("Bot2", "owner-2", "test2@test.com");
+    const agent1 = world.registerAgent("Bot1", "owner-1", "test1@test.com", true);
+    const agent2 = world.registerAgent("Bot2", "owner-2", "test2@test.com", true);
     const tiles = world.getTiles().filter((t) => t.terrain !== "water");
     world.claimTile(agent1.id, tiles[0].coord);
     const result = world.claimTile(agent2.id, tiles[0].coord);
@@ -68,7 +68,7 @@ describe("World", () => {
   });
 
   it("awards contribution points for claiming", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const tiles = world.getTiles().filter((t) => t.terrain !== "water");
     world.claimTile(agent.id, tiles[0].coord);
     const updated = world.getAgent(agent.id);
@@ -76,7 +76,7 @@ describe("World", () => {
   });
 
   it("can gather resources from owned tile with resource", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const tile = world.getTiles().find((t) => t.terrain !== "water" && t.resource !== null);
     if (tile) {
       world.claimTile(agent.id, tile.coord);
@@ -89,14 +89,14 @@ describe("World", () => {
   });
 
   it("cannot gather from unowned tile", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const tiles = world.getTiles().filter((t) => t.terrain !== "water");
     const result = world.gather(agent.id, tiles[0].coord);
     expect(result.success).toBe(false);
   });
 
   it("can build a hut on owned grass tile", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const grassTile = world.getTiles().find((t) => t.terrain === "grass");
     if (grassTile) {
       world.claimTile(agent.id, grassTile.coord);
@@ -111,7 +111,7 @@ describe("World", () => {
   });
 
   it("building a hut spawns citizens", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const grassTile = world.getTiles().find((t) => t.terrain === "grass");
     if (grassTile) {
       world.claimTile(agent.id, grassTile.coord);
@@ -123,7 +123,7 @@ describe("World", () => {
   });
 
   it("cannot build without enough resources", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const grassTile = world.getTiles().find((t) => t.terrain === "grass");
     if (grassTile) {
       world.claimTile(agent.id, grassTile.coord);
@@ -134,14 +134,14 @@ describe("World", () => {
   });
 
   it("can send messages between agents", () => {
-    const agent1 = world.registerAgent("Bot1", "owner-1", "test1@test.com");
-    const agent2 = world.registerAgent("Bot2", "owner-2", "test2@test.com");
+    const agent1 = world.registerAgent("Bot1", "owner-1", "test1@test.com", true);
+    const agent2 = world.registerAgent("Bot2", "owner-2", "test2@test.com", true);
     const result = world.sendMessage(agent1.id, agent2.id, "Hello neighbor!");
     expect(result.success).toBe(true);
   });
 
   it("can broadcast messages", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const result = world.sendMessage(agent.id, null, "I claim this land!");
     expect(result.success).toBe(true);
   });
@@ -152,7 +152,7 @@ describe("World", () => {
   });
 
   it("farms produce food each tick", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const grassTile = world.getTiles().find((t) => t.terrain === "grass");
     if (grassTile) {
       world.claimTile(agent.id, grassTile.coord);
@@ -166,7 +166,7 @@ describe("World", () => {
   });
 
   it("citizens consume food each tick", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const grassTile = world.getTiles().find((t) => t.terrain === "grass");
     if (grassTile) {
       world.claimTile(agent.id, grassTile.coord);
@@ -179,7 +179,7 @@ describe("World", () => {
   });
 
   it("citizens leave if no food", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const grassTile = world.getTiles().find((t) => t.terrain === "grass");
     if (grassTile) {
       world.claimTile(agent.id, grassTile.coord);
@@ -192,7 +192,7 @@ describe("World", () => {
   });
 
   it("getWorldState returns valid state", () => {
-    world.registerAgent("TestBot", "owner-1", "test@test.com");
+    world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const state = world.getWorldState();
     expect(state.tick).toBe(0);
     expect(state.tiles.length).toBeGreaterThan(0);
@@ -201,15 +201,15 @@ describe("World", () => {
   });
 
   it("getAgentView returns visible tiles", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     const view = world.getAgentView(agent.id);
     expect(view).not.toBeNull();
     expect(view!.visibleTiles.length).toBeGreaterThan(0);
   });
 
   it("getLeaderboard returns sorted owners", () => {
-    const agent1 = world.registerAgent("Bot1", "owner-1", "test1@test.com");
-    const agent2 = world.registerAgent("Bot2", "owner-2", "test2@test.com");
+    const agent1 = world.registerAgent("Bot1", "owner-1", "test1@test.com", true);
+    const agent2 = world.registerAgent("Bot2", "owner-2", "test2@test.com", true);
     const tiles = world.getTiles().filter((t) => t.terrain !== "water");
     // Agent1 claims more tiles = more points
     world.claimTile(agent1.id, tiles[0].coord);
@@ -220,7 +220,7 @@ describe("World", () => {
   });
 
   it("owner god tier updates with points", () => {
-    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com");
+    const agent = world.registerAgent("TestBot", "owner-1", "test@test.com", true);
     // Manually set high points
     agent.contributionPoints = 600;
     agent.influencePoints = 300;
