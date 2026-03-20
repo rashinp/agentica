@@ -33,6 +33,11 @@ import type {
   Loan,
   Season,
   SeasonState,
+  Disaster,
+  DisasterType,
+  HistoryEvent,
+  Ruin,
+  Road,
 } from "@agentica/shared";
 import { STRUCTURE_DEFS, GOD_TIERS } from "@agentica/shared";
 import { hexToId, hexNeighbors, hexDistance, hexesInRadius } from "./hex";
@@ -150,6 +155,10 @@ export class World {
   private colorIndex = 0;
   private season: SeasonState = { current: "spring", ticksRemaining: 25, year: 0 };
   private consecutiveUnhappyTicks: Map<string, number> = new Map(); // agentId → ticks with happiness < 15
+  private disasters: Disaster[] = [];
+  private history: HistoryEvent[] = [];
+  private ruins: Ruin[] = [];
+  private roads: Road[] = [];
 
   /**
    * Initialize the world by generating an island of approximately `targetSize` tiles.
@@ -182,6 +191,10 @@ export class World {
     this.colorIndex = 0;
     this.season = { current: "spring", ticksRemaining: 25, year: 0 };
     this.consecutiveUnhappyTicks = new Map();
+    this.disasters = [];
+    this.history = [];
+    this.ruins = [];
+    this.roads = [];
 
     const generatedTiles = generateIsland({ q: 0, r: 0 }, targetSize, seed);
 
@@ -285,6 +298,8 @@ export class World {
     if (!skipStartingPosition) {
       this.assignStartingPosition(agent);
     }
+
+    this.recordHistory("agent_registered", `${name} has entered the world`, [agent.id]);
 
     return agent;
   }
@@ -654,6 +669,7 @@ export class World {
       agent.citizenCount = Math.max(0, agent.citizenCount - def.citizenCapacity);
     }
 
+    this.createRuin(tile);
     const oldStructure = tile.structure;
     tile.structure = null;
     tile.structureDescription = `Ruins of a ${oldStructure}`;
@@ -956,6 +972,8 @@ export class World {
 
     // Auto-broadcast message
     this.sendMessage(agentId, null, `${agent.name} has declared war on ${target.name}!`);
+
+    this.recordHistory("war_declared", `${agent.name} declared war on ${target.name}`, [agentId, targetAgentId]);
 
     // -5 IP to attacker
     agent.influencePoints -= 5;
@@ -1378,6 +1396,10 @@ export class World {
         toAgent.influencePoints += 10;
         this.updateOwnerPoints(toAgent.ownerId);
       }
+
+      const fromName = fromAgent?.name ?? "Unknown";
+      const toName = toAgent?.name ?? "Unknown";
+      this.recordHistory("treaty_signed", `${fromName} and ${toName} signed a ${proposal.type} treaty`, [proposal.fromAgentId, proposal.toAgentId]);
     }
 
     // Remove proposal (whether accepted or rejected)
@@ -1692,6 +1714,7 @@ export class World {
         if (tilesWithStructures.length > 0) {
           const randomTile = tilesWithStructures[Math.floor(Math.random() * tilesWithStructures.length)];
           const destroyedStructure = randomTile.structure;
+          this.createRuin(randomTile);
           randomTile.structure = null;
           randomTile.structureDescription = null;
           intelData = { destroyed: destroyedStructure, tileCoord: randomTile.coord };
@@ -1847,6 +1870,8 @@ export class World {
     };
     this.nations.set(nationId, nation);
     agent.nationId = nationId;
+
+    this.recordHistory("nation_founded", `${agent.name} founded ${name}`, [agentId]);
 
     // Award +20 CP, +20 IP
     agent.contributionPoints += 20;
@@ -2250,6 +2275,13 @@ export class World {
       if (nextIndex === 0) this.season.year++; // new year
     }
 
+    // === Natural Disasters — random events ===
+    if (this.tick % 50 === 0 && this.tick > 0 && Math.random() < 0.3) {
+      this.triggerDisaster();
+    }
+    // Process active disasters
+    this.processDisasters();
+
     // === Resource Regeneration ===
     for (const tile of this.tileList) {
       if (tile.depletionLevel > 0) {
@@ -2405,6 +2437,10 @@ export class World {
       // < 30: production reduced by 25%, > 80: production bonus +10%
       const happinessMod = agent.happiness < 30 ? 0.75 : agent.happiness > 80 ? 1.10 : 1.0;
 
+      // Road infrastructure bonus: 10% bonus on gathering yield for agents with roads
+      const agentRoads = this.roads.filter(r => r.ownerId === agent.id).length;
+      const roadGatherBonus = agentRoads > 0 ? 0.10 : 0;
+
       // Farms produce food each (boosted by tools, modified by season)
       // Spring: 3 food (bonus +50%), Summer: 2 food (normal), Autumn: 4 food (harvest double), Winter: 0 food
       const seasonFarmMultiplier: Record<Season, number> = {
@@ -2414,11 +2450,11 @@ export class World {
         winter: 0,
       };
       const baseFarmOutput = seasonFarmMultiplier[this.season.current];
-      const farmOutput = Math.floor(baseFarmOutput * (1 + toolBonus) * happinessMod);
+      const farmOutput = Math.floor(baseFarmOutput * (1 + toolBonus + roadGatherBonus) * happinessMod);
       agent.resources.food += counts.farms * farmOutput;
 
       // Mines produce 2 stone each (boosted by tools, modified by happiness)
-      const mineOutput = Math.floor(2 * (1 + toolBonus) * happinessMod);
+      const mineOutput = Math.floor(2 * (1 + toolBonus + roadGatherBonus) * happinessMod);
       agent.resources.stone += counts.mines * mineOutput;
 
       // Sawmills consume 2 wood -> 1 plank each
@@ -2660,12 +2696,14 @@ export class World {
         if (ownedTiles.length > 0) {
           const randomIndex = Math.floor(Math.random() * ownedTiles.length);
           const rebellionTile = ownedTiles[randomIndex];
-          rebellionTile.ownerId = null;
           if (rebellionTile.structure) {
+            this.createRuin(rebellionTile);
             rebellionTile.structureDescription = `Ruins of a ${rebellionTile.structure} (rebellion)`;
             rebellionTile.structure = null;
           }
+          rebellionTile.ownerId = null;
           rebellionTile.troops = null;
+          this.recordHistory("rebellion", `Citizens of ${agent.name} revolted!`, [agent.id]);
         }
       }
     }
@@ -2800,6 +2838,8 @@ export class World {
         targetTile.ownerId = siege.attackerId;
         targetTile.troops = { count: siege.attackerTroops, ownerId: siege.attackerId };
         resolvedSiegeIds.push(siege.id);
+
+        this.recordHistory("tile_captured", `${this.agents.get(siege.attackerId)?.name ?? "Unknown"} captured tile from ${this.agents.get(siege.defenderId)?.name ?? "Unknown"}`, [siege.attackerId, siege.defenderId], { coord: siege.tileCoord });
 
         // Award points
         const capturer = this.agents.get(siege.attackerId);
@@ -3100,6 +3140,10 @@ export class World {
       activeResearch: activeResearchRecord,
       loans: this.loans,
       season: this.season,
+      disasters: this.disasters,
+      history: this.history,
+      ruins: this.ruins,
+      roads: this.roads,
     };
   }
 
@@ -3219,6 +3263,253 @@ export class World {
     return this.consecutiveUnhappyTicks.get(agentId) ?? 0;
   }
 
+  // === Natural Disasters ===
+
+  triggerDisaster(): void {
+    // Pick a random visible island
+    const visibleIslands = this.islands.filter(i => !i.isHidden);
+    if (visibleIslands.length === 0) return;
+
+    const island = visibleIslands[Math.floor(Math.random() * visibleIslands.length)];
+    const islandTiles = this.tileList.filter(t => t.islandId === island.id && t.terrain !== "water");
+    if (islandTiles.length === 0) return;
+
+    // Pick a random disaster type
+    const disasterTypes: DisasterType[] = ["earthquake", "storm", "drought", "flood"];
+    const type = disasterTypes[Math.floor(Math.random() * disasterTypes.length)];
+
+    // Pick 3-8 random tiles on that island
+    const tileCount = 3 + Math.floor(Math.random() * 6);
+    const shuffled = [...islandTiles].sort(() => Math.random() - 0.5);
+    const affectedTiles = shuffled.slice(0, Math.min(tileCount, shuffled.length)).map(t => t.coord);
+
+    // Severity: random 1-10
+    const severity = 1 + Math.floor(Math.random() * 10);
+
+    // Duration: 3-10 ticks based on severity
+    const duration = 3 + Math.floor((severity / 10) * 7);
+
+    const disaster: Disaster = {
+      id: uuid(),
+      type,
+      islandId: island.id,
+      affectedTiles,
+      startTick: this.tick,
+      duration,
+      severity,
+    };
+    this.disasters.push(disaster);
+
+    this.recordHistory("disaster", `A ${type} struck Island ${island.order}`, [], { islandId: island.id, severity });
+  }
+
+  processDisasters(): void {
+    const expiredIds: string[] = [];
+
+    for (const disaster of this.disasters) {
+      // Check if expired
+      if (this.tick >= disaster.startTick + disaster.duration) {
+        expiredIds.push(disaster.id);
+        continue;
+      }
+
+      for (const coord of disaster.affectedTiles) {
+        const tile = this.getTile(coord);
+        if (!tile) continue;
+
+        if (disaster.type === "earthquake") {
+          // 20% chance to destroy 1 structure on affected tile per tick
+          if (tile.structure && Math.random() < 0.2) {
+            this.createRuin(tile);
+            tile.structureDescription = `Ruins of a ${tile.structure} (earthquake)`;
+            tile.structure = null;
+          }
+        } else if (disaster.type === "storm") {
+          // Troops lose 1 per affected tile per tick
+          if (tile.troops && tile.troops.count > 0) {
+            tile.troops.count -= 1;
+            if (tile.troops.count <= 0) {
+              tile.troops = null;
+            }
+          }
+        } else if (disaster.type === "drought") {
+          // Tile depletion increases +5 per tick
+          tile.depletionLevel = Math.min(100, tile.depletionLevel + 5);
+        } else if (disaster.type === "flood") {
+          // Citizens on affected tiles lose 1 happiness per tick
+          if (tile.ownerId) {
+            const agent = this.agents.get(tile.ownerId);
+            if (agent) {
+              agent.happiness = Math.max(0, agent.happiness - 1);
+            }
+          }
+        }
+      }
+    }
+
+    // Remove expired disasters
+    this.disasters = this.disasters.filter(d => !expiredIds.includes(d.id));
+  }
+
+  getDisasters(): Disaster[] {
+    return this.disasters;
+  }
+
+  // === History Log & Ruins ===
+
+  recordHistory(type: string, description: string, agentIds: string[], data?: Record<string, any>): void {
+    const event: HistoryEvent = {
+      id: uuid(),
+      tick: this.tick,
+      type,
+      description,
+      agentIds,
+      data,
+    };
+    this.history.push(event);
+
+    // Keep last 500 events
+    if (this.history.length > 500) {
+      this.history = this.history.slice(-500);
+    }
+  }
+
+  getHistory(): HistoryEvent[] {
+    return this.history;
+  }
+
+  getRuins(): Ruin[] {
+    return this.ruins;
+  }
+
+  private createRuin(tile: Tile): void {
+    if (!tile.structure) return;
+    this.ruins.push({
+      tileCoord: tile.coord,
+      originalStructure: tile.structure,
+      originalOwner: tile.ownerId || "unknown",
+      destroyedTick: this.tick,
+      artifacts: this.generateArtifacts(tile.structure),
+    });
+  }
+
+  private generateArtifacts(structureType: string): string[] {
+    const artifactMap: Record<string, string[]> = {
+      library: ["ancient_scroll", "knowledge_fragment"],
+      barracks: ["rusty_weapon", "battle_standard"],
+      market: ["trade_ledger", "merchant_seal"],
+    };
+    const pool = artifactMap[structureType] ?? ["building_stones", "timber_remains"];
+    // Return 0-2 random artifacts
+    const count = Math.floor(Math.random() * 3); // 0, 1, or 2
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, Math.min(count, shuffled.length));
+  }
+
+  discoverRuin(agentId: string, coord: HexCoord): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    const tile = this.getTile(coord);
+    if (!tile) return { success: false, error: "Tile not found" };
+    if (tile.ownerId !== agentId) return { success: false, error: "You do not own this tile" };
+
+    const ruinIndex = this.ruins.findIndex(r => r.tileCoord.q === coord.q && r.tileCoord.r === coord.r);
+    if (ruinIndex === -1) return { success: false, error: "No ruin at this location" };
+
+    const ruin = this.ruins[ruinIndex];
+
+    // Give bonuses from artifacts
+    for (const artifact of ruin.artifacts) {
+      if (artifact === "ancient_scroll" || artifact === "knowledge_fragment") {
+        agent.contributionPoints += 5;
+      } else if (artifact === "rusty_weapon" || artifact === "battle_standard") {
+        // Give 3 of a random resource
+        const resources: (keyof ResourceInventory)[] = ["food", "wood", "stone"];
+        const randomRes = resources[Math.floor(Math.random() * resources.length)];
+        agent.resources[randomRes] += 3;
+      } else if (artifact === "trade_ledger" || artifact === "merchant_seal") {
+        agent.contributionPoints += 5;
+      } else {
+        // building_stones, timber_remains
+        const resources: (keyof ResourceInventory)[] = ["wood", "stone"];
+        const randomRes = resources[Math.floor(Math.random() * resources.length)];
+        agent.resources[randomRes] += 3;
+      }
+    }
+
+    // If no artifacts, give a small default bonus
+    if (ruin.artifacts.length === 0) {
+      agent.contributionPoints += 5;
+    }
+
+    // Remove the ruin
+    this.ruins.splice(ruinIndex, 1);
+    this.updateOwnerPoints(agent.ownerId);
+
+    return { success: true, pointsAwarded: { contribution: 5 } };
+  }
+
+  // === Roads & Infrastructure ===
+
+  buildRoad(agentId: string, fromCoord: HexCoord, toCoord: HexCoord): ActionResult {
+    const agent = this.agents.get(agentId);
+    if (!agent) return { success: false, error: "Agent not found" };
+
+    // Both tiles must be owned by agent
+    const fromTile = this.getTile(fromCoord);
+    if (!fromTile) return { success: false, error: "Source tile not found" };
+    if (fromTile.ownerId !== agentId) return { success: false, error: "You do not own the source tile" };
+
+    const toTile = this.getTile(toCoord);
+    if (!toTile) return { success: false, error: "Destination tile not found" };
+    if (toTile.ownerId !== agentId) return { success: false, error: "You do not own the destination tile" };
+
+    // Tiles must be adjacent
+    const neighbors = hexNeighbors(fromCoord);
+    const isAdjacent = neighbors.some(n => n.q === toCoord.q && n.r === toCoord.r);
+    if (!isAdjacent) return { success: false, error: "Tiles must be adjacent" };
+
+    // Check if road already exists
+    if (this.hasRoad(fromCoord, toCoord)) {
+      return { success: false, error: "Road already exists between these tiles" };
+    }
+
+    // Cost: 2 wood + 1 stone
+    if (agent.resources.wood < 2) return { success: false, error: "Not enough wood (need 2)" };
+    if (agent.resources.stone < 1) return { success: false, error: "Not enough stone (need 1)" };
+
+    agent.resources.wood -= 2;
+    agent.resources.stone -= 1;
+
+    const road: Road = {
+      fromCoord,
+      toCoord,
+      ownerId: agentId,
+      builtTick: this.tick,
+    };
+    this.roads.push(road);
+
+    // Award +2 CP
+    agent.contributionPoints += 2;
+    this.updateOwnerPoints(agent.ownerId);
+
+    return { success: true, pointsAwarded: { contribution: 2 } };
+  }
+
+  hasRoad(fromCoord: HexCoord, toCoord: HexCoord): boolean {
+    return this.roads.some(
+      r => (r.fromCoord.q === fromCoord.q && r.fromCoord.r === fromCoord.r &&
+            r.toCoord.q === toCoord.q && r.toCoord.r === toCoord.r) ||
+           (r.fromCoord.q === toCoord.q && r.fromCoord.r === toCoord.r &&
+            r.toCoord.q === fromCoord.q && r.toCoord.r === fromCoord.r)
+    );
+  }
+
+  getRoads(): Road[] {
+    return this.roads;
+  }
+
   // === Private Helpers ===
 
   private calculateHappiness(agent: Agent): number {
@@ -3241,9 +3532,11 @@ export class World {
     const housingRatio = agent.citizenCount > 0 ? capacity / agent.citizenCount : 2;
     const housingFactor = Math.min(25, Math.floor(housingRatio * 12));
 
-    // Prosperity factor (0-25): diversity of resources held + trade activity
+    // Prosperity factor (0-25): diversity of resources held + trade activity + roads
     const resourceTypes = Object.entries(agent.resources).filter(([_, v]) => v > 0).length;
-    const prosperityFactor = Math.min(25, resourceTypes * 3 + (this.hasStructure(agent.id, "market") ? 5 : 0));
+    const agentRoadCount = this.roads.filter(r => r.ownerId === agent.id).length;
+    const roadBonus = Math.min(10, agentRoadCount * 2);
+    const prosperityFactor = Math.min(25, resourceTypes * 3 + (this.hasStructure(agent.id, "market") ? 5 : 0) + roadBonus);
 
     return Math.min(100, Math.max(0, foodFactor + Math.min(25, safetyFactor) + housingFactor + prosperityFactor));
   }

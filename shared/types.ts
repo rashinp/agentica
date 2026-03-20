@@ -267,6 +267,10 @@ export interface WorldState {
   activeResearch: Record<string, ResearchState>;
   loans: Loan[];
   season: SeasonState;
+  disasters: Disaster[];
+  history: HistoryEvent[];
+  ruins: Ruin[];
+  roads: Road[];
 }
 
 export interface PublicAgent {
@@ -638,4 +642,46 @@ export interface RepayLoanAction {
   type: "repay_loan";
   loanId: string;
   amount: number;
+}
+
+// === Phase E: Natural Disasters ===
+
+export type DisasterType = "earthquake" | "storm" | "drought" | "flood";
+
+export interface Disaster {
+  id: string;
+  type: DisasterType;
+  islandId: string;
+  affectedTiles: HexCoord[];
+  startTick: number;
+  duration: number; // ticks
+  severity: number; // 1-10
+}
+
+// === Phase E: History Log & Ruins ===
+
+export interface HistoryEvent {
+  id: string;
+  tick: number;
+  type: string; // "war_declared", "nation_founded", "tile_captured", "disaster", "treaty_signed", "agent_registered", etc.
+  description: string;
+  agentIds: string[]; // agents involved
+  data?: Record<string, any>;
+}
+
+export interface Ruin {
+  tileCoord: HexCoord;
+  originalStructure: string;
+  originalOwner: string;
+  destroyedTick: number;
+  artifacts: string[]; // discoverable tech/resources
+}
+
+// === Phase E: Roads & Infrastructure ===
+
+export interface Road {
+  fromCoord: HexCoord;
+  toCoord: HexCoord;
+  ownerId: string;
+  builtTick: number;
 }
