@@ -29,5 +29,13 @@ export function createPerceptionRouter(world: World): Router {
     res.json(world.getWorldState());
   });
 
+  router.get("/history", (_req: Request, res: Response) => {
+    res.json({ history: world.getHistory(), ruins: world.getRuins() });
+  });
+
+  router.get("/disasters", (_req: Request, res: Response) => {
+    res.json({ disasters: world.getDisasters() });
+  });
+
   return router;
 }
