@@ -1,13 +1,14 @@
 import type { WorldState } from "@agentica/shared";
+import { UI } from "./styles";
 
 interface GovernancePanelProps {
   worldState: WorldState;
 }
 
-const BORDER_COLORS: Record<string, string> = {
-  open: "#4ade80",
-  restricted: "#fbbf24",
-  closed: "#ef4444",
+const BORDER_CONFIG: Record<string, { color: string; icon: string }> = {
+  open: { color: UI.colors.success, icon: "\u{1F513}" },
+  restricted: { color: UI.colors.warning, icon: "\u{26A0}\u{FE0F}" },
+  closed: { color: UI.colors.danger, icon: "\u{1F512}" },
 };
 
 export function GovernancePanel({ worldState }: GovernancePanelProps) {
@@ -16,56 +17,116 @@ export function GovernancePanel({ worldState }: GovernancePanelProps) {
 
   return (
     <div style={{
-      color: "white", fontFamily: "monospace", fontSize: 11,
-      maxHeight: 360, overflowY: "auto",
-    }}>
-      <div style={{ fontWeight: "bold", marginBottom: 8, color: "#34d399" }}>GOVERNANCE</div>
-
+      color: UI.colors.text,
+      fontFamily: UI.font.family,
+      fontSize: UI.font.size.sm,
+      maxHeight: 320,
+      overflowY: "auto",
+    }}
+    className="ui-scroll"
+    >
       {nations.length === 0 ? (
-        <div style={{ color: "#64748b", fontSize: 10 }}>No nations founded yet.</div>
+        <div style={{ color: UI.colors.textMuted, fontSize: UI.font.size.xs, padding: "8px 0" }}>
+          No nations founded yet. Civilization awaits.
+        </div>
       ) : (
         nations.map(nation => {
           const leader = agentNames.get(nation.leaderId);
+          const borderCfg = BORDER_CONFIG[nation.laws.borderPolicy] || BORDER_CONFIG.open;
           return (
             <div key={nation.id} style={{
-              marginBottom: 10, padding: 6, background: "rgba(255,255,255,0.04)", borderRadius: 4,
+              ...UI.glassLight,
+              padding: "10px 12px",
+              marginBottom: 8,
+              borderLeft: `3px solid ${leader?.color || UI.colors.accent}`,
             }}>
-              <div style={{ fontWeight: "bold", color: "#e2e8f0", marginBottom: 3 }}>
-                {nation.name}
-              </div>
-              <div style={{ fontSize: 10, color: "#94a3b8", marginBottom: 2 }}>
-                {nation.description}
-              </div>
-              <div style={{ fontSize: 10, marginBottom: 3 }}>
-                <span style={{ color: "#94a3b8" }}>Leader: </span>
-                <span style={{ color: leader?.color || "#e2e8f0" }}>{leader?.name || "Unknown"}</span>
-                <span style={{ color: "#94a3b8" }}> | Members: {nation.memberIds.length}</span>
+              {/* Nation name */}
+              <div style={{
+                fontWeight: 700,
+                fontSize: UI.font.size.md,
+                color: UI.colors.textBright,
+                marginBottom: 4,
+              }}>
+                {"\u{1F3F3}\u{FE0F}"} {nation.name}
               </div>
 
-              {/* Laws */}
-              <div style={{ fontSize: 9, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <span style={{ color: "#94a3b8" }}>
-                  Tax: <span style={{ color: "#fbbf24" }}>{nation.laws.taxRate}%</span>
-                </span>
-                <span style={{ color: "#94a3b8" }}>
-                  Tariff: <span style={{ color: "#fbbf24" }}>{nation.laws.tariff}%</span>
-                </span>
-                <span style={{ color: "#94a3b8" }}>
-                  Border: <span style={{ color: BORDER_COLORS[nation.laws.borderPolicy] || "#94a3b8" }}>
-                    {nation.laws.borderPolicy}
+              {/* Description */}
+              {nation.description && (
+                <div style={{
+                  fontSize: UI.font.size.xs,
+                  color: UI.colors.textMuted,
+                  fontStyle: "italic",
+                  marginBottom: 6,
+                  lineHeight: 1.4,
+                }}>
+                  {nation.description}
+                </div>
+              )}
+
+              {/* Leader + Members */}
+              <div style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                marginBottom: 8,
+                fontSize: UI.font.size.xs,
+              }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                  <span style={{ color: UI.colors.textMuted }}>Leader:</span>
+                  <div style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: "50%",
+                    background: leader?.color || UI.colors.textMuted,
+                  }} />
+                  <span style={{ color: leader?.color || UI.colors.text, fontWeight: 600 }}>
+                    {leader?.name || "Unknown"}
                   </span>
+                </div>
+                <div style={{ width: 1, height: 12, background: "rgba(255,255,255,0.1)" }} />
+                <span style={{ color: UI.colors.textMuted }}>
+                  {nation.memberIds.length} member{nation.memberIds.length !== 1 ? "s" : ""}
                 </span>
-                <span style={{ color: "#94a3b8" }}>
-                  Levy: <span style={{ color: "#fbbf24" }}>{nation.laws.militaryLevy}%</span>
-                </span>
+              </div>
+
+              {/* Laws as pills */}
+              <div style={{
+                display: "flex",
+                gap: 6,
+                flexWrap: "wrap",
+              }}>
+                <LawPill label="Tax" value={`${nation.laws.taxRate}%`} color={UI.colors.warning} />
+                <LawPill label="Tariff" value={`${nation.laws.tariff}%`} color={UI.colors.warning} />
+                <LawPill
+                  label="Border"
+                  value={`${borderCfg.icon} ${nation.laws.borderPolicy}`}
+                  color={borderCfg.color}
+                />
+                <LawPill label="Levy" value={`${nation.laws.militaryLevy}%`} color={UI.colors.danger} />
               </div>
 
               {/* Pending members */}
               {nation.pendingMemberIds.length > 0 && (
-                <div style={{ fontSize: 9, marginTop: 3, color: "#94a3b8" }}>
-                  Pending: {nation.pendingMemberIds.map(id => {
+                <div style={{
+                  marginTop: 6,
+                  fontSize: 9,
+                  color: UI.colors.textMuted,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 4,
+                  flexWrap: "wrap",
+                }}>
+                  <span>Pending:</span>
+                  {nation.pendingMemberIds.map(id => {
                     const a = agentNames.get(id);
-                    return <span key={id} style={{ color: a?.color || "#94a3b8", marginRight: 4 }}>{a?.name || id}</span>;
+                    return (
+                      <span key={id} style={{
+                        color: a?.color || UI.colors.textMuted,
+                        fontWeight: 600,
+                      }}>
+                        {a?.name || id}
+                      </span>
+                    );
                   })}
                 </div>
               )}
@@ -73,6 +134,24 @@ export function GovernancePanel({ worldState }: GovernancePanelProps) {
           );
         })
       )}
+    </div>
+  );
+}
+
+function LawPill({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <div style={{
+      display: "flex",
+      alignItems: "center",
+      gap: 3,
+      padding: "2px 8px",
+      background: `${color}12`,
+      border: `1px solid ${color}25`,
+      borderRadius: 4,
+      fontSize: 9,
+    }}>
+      <span style={{ color: UI.colors.textMuted }}>{label}:</span>
+      <span style={{ color, fontWeight: 600, fontFamily: UI.font.mono }}>{value}</span>
     </div>
   );
 }

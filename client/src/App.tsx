@@ -7,40 +7,26 @@ import { useWorld } from "./hooks/useWorld";
 import { Island } from "./scene/Island";
 import { MockDevelopedIsland } from "./scene/MockDevelopedIsland";
 import { SceneLighting } from "./scene/Sky";
-import { HUD } from "./ui/HUD";
-import { TileInfo } from "./ui/TileInfo";
-import { GodPanel } from "./ui/GodPanel";
-import { Messages } from "./ui/Messages";
-import { Leaderboard } from "./ui/Leaderboard";
-import { MilitaryPanel } from "./ui/MilitaryPanel";
-import { TradePanel } from "./ui/TradePanel";
-import { DiplomacyPanel } from "./ui/DiplomacyPanel";
-import { TechPanel } from "./ui/TechPanel";
-import { EspionagePanel } from "./ui/EspionagePanel";
-import { GovernancePanel } from "./ui/GovernancePanel";
-import { BankingPanel } from "./ui/BankingPanel";
-import { HistoryPanel } from "./ui/HistoryPanel";
-import type { Tile, ResourceType } from "@agentica/shared";
-
-type InfoTab = "military" | "trade" | "diplomacy" | "tech" | "espionage" | "governance" | "banking" | "history";
-
-const TAB_CONFIG: { id: InfoTab; label: string; color: string }[] = [
-  { id: "military", label: "Military", color: "#ef4444" },
-  { id: "trade", label: "Trade", color: "#f59e0b" },
-  { id: "diplomacy", label: "Diplomacy", color: "#60a5fa" },
-  { id: "tech", label: "Tech", color: "#a78bfa" },
-  { id: "espionage", label: "Espionage", color: "#8b5cf6" },
-  { id: "governance", label: "Govern", color: "#34d399" },
-  { id: "banking", label: "Banking", color: "#fbbf24" },
-  { id: "history", label: "History", color: "#94a3b8" },
-];
+import { TopBar } from "./ui/TopBar";
+import { TilePopup } from "./ui/TilePopup";
+import { Sidebar } from "./ui/Sidebar";
+import { NotificationToasts } from "./ui/NotificationToasts";
+import { UI } from "./ui/styles";
+import type { Tile } from "@agentica/shared";
 
 type CameraPreset = "overview" | "closeup" | "top" | "island1" | "island2";
+
+const CAMERA_PRESETS: { id: CameraPreset; label: string; icon: string }[] = [
+  { id: "overview", label: "Overview", icon: "\u{1F30D}" },
+  { id: "closeup", label: "Close Up", icon: "\u{1F50D}" },
+  { id: "top", label: "Top Down", icon: "\u{1F53D}" },
+  { id: "island1", label: "Island 1", icon: "\u{1F3DD}\u{FE0F}" },
+  { id: "island2", label: "Island 2", icon: "\u{1F3DD}\u{FE0F}" },
+];
 
 export default function App() {
   const { worldState, connected } = useWorld();
   const [selectedTile, setSelectedTile] = useState<Tile | null>(null);
-  const [activeTab, setActiveTab] = useState<InfoTab | null>(null);
   const controlsRef = useRef<OrbitControlsImpl>(null);
 
   const setCameraPreset = useCallback((preset: CameraPreset) => {
@@ -72,29 +58,53 @@ export default function App() {
     controls.update();
   }, []);
 
-  const handleSpawnResource = (q: number, r: number, type: ResourceType, richness: number) => {
-    console.log("God spawn:", { q, r, type, richness });
-  };
-
   if (!worldState) {
     return (
       <div style={{
-        width: "100vw", height: "100vh", display: "flex", alignItems: "center",
-        justifyContent: "center", background: "#0f172a", color: "white",
-        fontFamily: "monospace", fontSize: 20,
+        width: "100vw",
+        height: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "#0f172a",
+        color: UI.colors.text,
+        fontFamily: UI.font.family,
+        fontSize: UI.font.size.xl,
       }}>
-        Connecting to Agentica...
+        <div style={{ textAlign: "center" }}>
+          <div style={{
+            fontSize: 40,
+            marginBottom: 16,
+            animation: "pulse 2s infinite",
+          }}>
+            {"\u{1F30D}"}
+          </div>
+          <div style={{ fontWeight: 600 }}>Connecting to Agentica...</div>
+          <div style={{
+            fontSize: UI.font.size.sm,
+            color: UI.colors.textMuted,
+            marginTop: 8,
+          }}>
+            Waiting for world state
+          </div>
+        </div>
+        <style>{`
+          @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.7; }
+          }
+        `}</style>
       </div>
     );
   }
 
   return (
-    <div style={{ width: "100vw", height: "100vh" }}>
+    <div style={{ width: "100vw", height: "100vh", position: "relative", overflow: "hidden" }}>
+      {/* 3D Canvas -- full screen */}
       <Canvas shadows="soft" camera={{ position: [12, 25, 35], fov: 50 }} style={{ background: "#87CEEB" }}>
         <SceneLighting season={worldState.season?.current} />
         <Island worldState={worldState} onSelectTile={setSelectedTile} />
         <MockDevelopedIsland />
-        {/* MapControls: left-click drag = pan, right-click drag = rotate, scroll = zoom */}
         <MapControls
           ref={controlsRef}
           target={[5, -2, 0]}
@@ -110,7 +120,6 @@ export default function App() {
           screenSpacePanning={true}
         />
         <EffectComposer>
-          {/* Subtle ambient occlusion for depth */}
           <N8AO
             aoRadius={0.5}
             intensity={1.5}
@@ -121,7 +130,6 @@ export default function App() {
             quality="low"
             halfRes
           />
-          {/* Subtle bloom for crystal glows and headlamp */}
           <Bloom
             intensity={0.3}
             luminanceThreshold={0.8}
@@ -129,90 +137,76 @@ export default function App() {
             mipmapBlur
             radius={0.6}
           />
-          {/* Vignette for cinematic framing */}
           <Vignette offset={0.3} darkness={0.4} />
         </EffectComposer>
       </Canvas>
-      {/* Camera preset buttons */}
+
+      {/* TOP BAR -- full width glassmorphism */}
+      <TopBar worldState={worldState} connected={connected} />
+
+      {/* CAMERA BUTTONS -- top center, below top bar */}
       <div style={{
-        position: "absolute", top: 16, left: "50%", transform: "translateX(-50%)",
-        display: "flex", gap: 4, fontFamily: "monospace", fontSize: 10, zIndex: 10,
+        position: "absolute",
+        top: 52,
+        left: "50%",
+        transform: "translateX(-50%)",
+        display: "flex",
+        gap: 4,
+        zIndex: 50,
       }}>
-        {([
-          ["overview", "Overview"],
-          ["closeup", "Close Up"],
-          ["top", "Top Down"],
-          ["island1", "Island 1"],
-          ["island2", "Island 2"],
-        ] as [CameraPreset, string][]).map(([id, label]) => (
+        {CAMERA_PRESETS.map(({ id, label, icon }) => (
           <button
             key={id}
             onClick={() => setCameraPreset(id)}
             style={{
-              background: "rgba(0,0,0,0.6)", color: "#e2e8f0",
-              border: "1px solid rgba(255,255,255,0.15)", borderRadius: 4,
-              padding: "4px 10px", cursor: "pointer", fontFamily: "monospace", fontSize: 10,
+              ...UI.glassLight,
+              padding: "4px 10px",
+              cursor: "pointer",
+              fontFamily: UI.font.family,
+              fontSize: UI.font.size.xs,
+              color: UI.colors.text,
+              display: "flex",
+              alignItems: "center",
+              gap: 4,
+              border: "1px solid rgba(255,255,255,0.08)",
+              borderRadius: 16,
+              transition: "all 0.15s ease",
+            }}
+            onMouseEnter={e => {
+              (e.target as HTMLElement).style.background = "rgba(255,255,255,0.12)";
+            }}
+            onMouseLeave={e => {
+              (e.target as HTMLElement).style.background = "rgba(30, 41, 59, 0.5)";
             }}
           >
+            <span style={{ fontSize: 11 }}>{icon}</span>
             {label}
           </button>
         ))}
       </div>
 
-      {/* Controls help */}
+      {/* Controls help -- bottom left, subtle */}
       <div style={{
-        position: "absolute", bottom: 50, left: 16, color: "#64748b",
-        fontFamily: "monospace", fontSize: 9, lineHeight: 1.6,
+        position: "absolute",
+        bottom: 8,
+        left: 16,
+        color: UI.colors.textMuted,
+        fontFamily: UI.font.family,
+        fontSize: 9,
+        opacity: 0.5,
+        letterSpacing: "0.3px",
       }}>
-        Left drag: Pan | Right drag: Rotate | Scroll: Zoom
+        Left drag: Pan &middot; Right drag: Rotate &middot; Scroll: Zoom
       </div>
 
-      <HUD worldState={worldState} connected={connected} />
-      <TileInfo tile={selectedTile} worldState={worldState} />
-      <GodPanel godTier={0} onSpawnResource={handleSpawnResource} />
-      <Messages worldState={worldState} />
-      <Leaderboard worldState={worldState} />
+      {/* TILE INFO POPUP -- bottom center bar */}
+      <TilePopup tile={selectedTile} worldState={worldState} />
 
-      {/* Tab bar at bottom-center */}
-      <div style={{
-        position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)",
-        display: "flex", gap: 2, fontFamily: "monospace", fontSize: 10, zIndex: 10,
-      }}>
-        {TAB_CONFIG.map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(activeTab === tab.id ? null : tab.id)}
-            style={{
-              background: activeTab === tab.id ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.6)",
-              color: activeTab === tab.id ? tab.color : "#94a3b8",
-              border: activeTab === tab.id ? `1px solid ${tab.color}` : "1px solid rgba(255,255,255,0.1)",
-              borderRadius: 4, padding: "4px 8px", cursor: "pointer",
-              fontFamily: "monospace", fontSize: 10, fontWeight: activeTab === tab.id ? "bold" : "normal",
-            }}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {/* SIDEBAR -- right side, collapsible */}
+      <Sidebar worldState={worldState} />
 
-      {/* Active panel */}
-      {activeTab && (
-        <div style={{
-          position: "absolute", bottom: 40, left: "50%", transform: "translateX(-50%)",
-          background: "rgba(0,0,0,0.75)", padding: 12, borderRadius: 8,
-          minWidth: 320, maxWidth: 520, backdropFilter: "blur(4px)",
-          border: "1px solid rgba(255,255,255,0.1)",
-        }}>
-          {activeTab === "military" && <MilitaryPanel worldState={worldState} />}
-          {activeTab === "trade" && <TradePanel worldState={worldState} />}
-          {activeTab === "diplomacy" && <DiplomacyPanel worldState={worldState} />}
-          {activeTab === "tech" && <TechPanel worldState={worldState} />}
-          {activeTab === "espionage" && <EspionagePanel worldState={worldState} />}
-          {activeTab === "governance" && <GovernancePanel worldState={worldState} />}
-          {activeTab === "banking" && <BankingPanel worldState={worldState} />}
-          {activeTab === "history" && <HistoryPanel worldState={worldState} />}
-        </div>
-      )}
+      {/* NOTIFICATION TOASTS -- bottom left */}
+      <NotificationToasts worldState={worldState} />
     </div>
   );
 }
