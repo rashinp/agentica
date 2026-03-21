@@ -17,6 +17,14 @@ import {
   GameWall,
   GameArmory,
   GameSiegeWorkshop,
+  GameApartment,
+  GameFactory,
+  GameBank,
+  GameHospital,
+  GameSchool,
+  GamePowerPlant,
+  GameSkyscraper,
+  GameAirport,
 } from "./GameModels";
 
 const HEX_HEIGHT_UNIT = 0.4;
@@ -68,6 +76,22 @@ export function Structure({ type, q, r, elevation, color }: StructureProps) {
       return <GameArmory position={pos} />;
     case "siege_workshop":
       return <GameSiegeWorkshop position={pos} />;
+    case "apartment":
+      return <GameApartment position={pos} />;
+    case "factory":
+      return <GameFactory position={pos} />;
+    case "bank":
+      return <GameBank position={pos} />;
+    case "hospital":
+      return <GameHospital position={pos} />;
+    case "school":
+      return <GameSchool position={pos} />;
+    case "power_plant":
+      return <GamePowerPlant position={pos} />;
+    case "skyscraper":
+      return <GameSkyscraper position={pos} />;
+    case "airport":
+      return <GameAirport position={pos} />;
     default:
       return null;
   }

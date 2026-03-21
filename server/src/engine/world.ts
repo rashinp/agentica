@@ -1224,11 +1224,23 @@ export class World {
     const sellerHasMarket = this.hasStructure(offer.sellerId, "market");
     const sellerSellAmount = sellerHasMarket ? offer.sellAmount : Math.ceil(offer.sellAmount * 1.25);
 
+    // Bank bonus: +20% on received resources for agents with a bank
+    const sellerHasBank = this.hasStructure(offer.sellerId, "bank");
+    const buyerHasBank = this.hasStructure(agentId, "bank");
+    // Airport bonus: 0% tax regardless (already covered by market check, airport further helps)
+    const buyerHasAirport = this.hasStructure(agentId, "airport");
+    const sellerHasAirport = this.hasStructure(offer.sellerId, "airport");
+
+    const sellerBankBonus = sellerHasBank ? 1.2 : 1.0;
+    const buyerBankBonus = buyerHasBank ? 1.2 : 1.0;
+
     // Swap resources — seller gives sellAmount, buyer gives buyAmount (both with applicable taxes)
     seller.resources[offer.sellResource as keyof ResourceInventory] -= offer.sellAmount;
-    seller.resources[offer.buyResource as keyof ResourceInventory] += offer.buyAmount;
-    buyer.resources[offer.buyResource as keyof ResourceInventory] -= effectiveBuyAmount;
-    buyer.resources[offer.sellResource as keyof ResourceInventory] += offer.sellAmount;
+    seller.resources[offer.buyResource as keyof ResourceInventory] += Math.floor(offer.buyAmount * sellerBankBonus);
+    // Airport removes tax even without market
+    const finalBuyAmount = (buyerHasAirport && !buyerHasMarket) ? offer.buyAmount : effectiveBuyAmount;
+    buyer.resources[offer.buyResource as keyof ResourceInventory] -= finalBuyAmount;
+    buyer.resources[offer.sellResource as keyof ResourceInventory] += Math.floor(offer.sellAmount * buyerBankBonus);
 
     // Award +3 IP to both agents
     seller.influencePoints += 3;
@@ -2382,6 +2394,8 @@ export class World {
     interface StructureCounts {
       farms: number; mines: number; sawmills: number; masonries: number;
       forges: number; workshops: number; armories: number; siege_workshops: number;
+      factories: number; hospitals: number; schools: number; banks: number;
+      power_plants: number; apartments: number; skyscrapers: number; airports: number;
     }
     const agentStructures = new Map<string, StructureCounts>();
 
@@ -2396,6 +2410,8 @@ export class World {
           agentStructures.set(tile.ownerId, {
             farms: 0, mines: 0, sawmills: 0, masonries: 0,
             forges: 0, workshops: 0, armories: 0, siege_workshops: 0,
+            factories: 0, hospitals: 0, schools: 0, banks: 0,
+            power_plants: 0, apartments: 0, skyscrapers: 0, airports: 0,
           });
         }
         const counts = agentStructures.get(tile.ownerId)!;
@@ -2407,6 +2423,14 @@ export class World {
         else if (tile.structure === "workshop") counts.workshops++;
         else if (tile.structure === "armory") counts.armories++;
         else if (tile.structure === "siege_workshop") counts.siege_workshops++;
+        else if (tile.structure === "factory") counts.factories++;
+        else if (tile.structure === "hospital") counts.hospitals++;
+        else if (tile.structure === "school") counts.schools++;
+        else if (tile.structure === "bank") counts.banks++;
+        else if (tile.structure === "power_plant") counts.power_plants++;
+        else if (tile.structure === "apartment") counts.apartments++;
+        else if (tile.structure === "skyscraper") counts.skyscrapers++;
+        else if (tile.structure === "airport") counts.airports++;
 
         // Calculate adjacency bonus for production structures
         if (productionStructures.has(tile.structure)) {
@@ -2474,6 +2498,8 @@ export class World {
       const counts = agentStructures.get(agent.id) ?? {
         farms: 0, mines: 0, sawmills: 0, masonries: 0,
         forges: 0, workshops: 0, armories: 0, siege_workshops: 0,
+        factories: 0, hospitals: 0, schools: 0, banks: 0,
+        power_plants: 0, apartments: 0, skyscrapers: 0, airports: 0,
       };
 
       // Calculate tool bonus for this agent
@@ -2642,6 +2668,37 @@ export class World {
         }
       }
 
+      // === Modern Structure Production ===
+
+      // Factory: produces 2 tools per tick (faster than workshop), requires power_plant on same island
+      if (counts.factories > 0 && counts.power_plants > 0) {
+        for (let i = 0; i < counts.factories; i++) {
+          if (agent.resources.iron_bars >= 1 && agent.resources.wood >= 1) {
+            agent.resources.iron_bars -= 1;
+            agent.resources.wood -= 1;
+            agent.resources.tools += 2;
+          }
+        }
+      }
+
+      // Hospital: +10 happiness bonus (applied in calculateHappiness via structure count)
+      // Hospital also prevents 1 starvation death per tick — handled below
+
+      // School: +25% research speed — reduce remaining research ticks
+      if (counts.schools > 0) {
+        const research = this.activeResearch.get(agent.id);
+        if (research && !research.completed) {
+          // Each school reduces 1 tick from remaining research every 4 ticks
+          if (this.tick % 4 === 0) {
+            const ticksRemaining = (research.startTick + research.totalTicks) - this.tick;
+            if (ticksRemaining > 1) {
+              // Reduce total ticks by school count (effectively speeding up research)
+              research.totalTicks = Math.max(1, research.totalTicks - counts.schools);
+            }
+          }
+        }
+      }
+
       // Citizens consume food: 1 food per 3 citizens per tick (was 1 per 2 — less harsh)
       // Winter: citizens consume 50% more food (heating/survival)
       if (agent.citizenCount > 0) {
@@ -2651,10 +2708,16 @@ export class World {
 
         // If food goes negative, citizens leave gradually (not all at once)
         if (agent.resources.food < 0) {
-          // Lose 1 citizen per tick of starvation (not proportional to deficit)
-          // This gives agents time to recover
-          agent.citizenCount = Math.max(0, agent.citizenCount - 1);
-          agent.resources.food = 0;
+          // Hospital prevents 1 starvation death per tick per hospital
+          if (counts.hospitals > 0) {
+            // Hospitals absorb starvation — skip citizen loss this tick
+            agent.resources.food = 0;
+          } else {
+            // Lose 1 citizen per tick of starvation (not proportional to deficit)
+            // This gives agents time to recover
+            agent.citizenCount = Math.max(0, agent.citizenCount - 1);
+            agent.resources.food = 0;
+          }
         }
       }
 
@@ -2662,7 +2725,7 @@ export class World {
       const ownedTiles = this.tileList.filter(t => t.ownerId === agent.id);
       const hutCount = ownedTiles.filter(t => t.structure === "hut").length;
       const farmCount = ownedTiles.filter(t => t.structure === "farm").length;
-      const housingCapacity = hutCount * 6; // each hut houses up to 6 (spawns 2, grows to 6)
+      const housingCapacity = hutCount * 6 + counts.apartments * 8 + counts.skyscrapers * 20; // modern buildings add capacity
 
       if (agent.citizenCount >= 2 && agent.citizenCount < housingCapacity) {
         // Growth conditions: have food AND shelter capacity
@@ -3647,7 +3710,9 @@ export class World {
 
     // Housing factor (0-25): ratio of housing capacity to population
     const hutCount = ownedTiles.filter(t => t.structure === "hut").length;
-    const capacity = hutCount * 6;
+    const apartmentCount = ownedTiles.filter(t => t.structure === "apartment").length;
+    const skyscraperCount = ownedTiles.filter(t => t.structure === "skyscraper").length;
+    const capacity = hutCount * 6 + apartmentCount * 8 + skyscraperCount * 20;
     const housingRatio = agent.citizenCount > 0 ? capacity / agent.citizenCount : 2;
     const housingFactor = Math.min(25, Math.floor(housingRatio * 12));
 
@@ -3657,7 +3722,11 @@ export class World {
     const roadBonus = Math.min(10, agentRoadCount * 2);
     const prosperityFactor = Math.min(25, resourceTypes * 3 + (this.hasStructure(agent.id, "market") ? 5 : 0) + roadBonus);
 
-    return Math.min(100, Math.max(0, foodFactor + Math.min(25, safetyFactor) + housingFactor + prosperityFactor));
+    // Modern structure happiness bonuses
+    const hospitalCount = ownedTiles.filter(t => t.structure === "hospital").length;
+    const hospitalBonus = Math.min(10, hospitalCount * 10); // +10 per hospital, capped at 10
+
+    return Math.min(100, Math.max(0, foodFactor + Math.min(25, safetyFactor) + housingFactor + prosperityFactor + hospitalBonus));
   }
 
   private updateOwnerPoints(ownerId: string): void {

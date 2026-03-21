@@ -1838,3 +1838,697 @@ export function GameSiegeWorkshop({
     </group>
   );
 }
+
+// ---------------------------------------------------------------------------
+// GameApartment — Modern residential building (3 stories)
+// ---------------------------------------------------------------------------
+export function GameApartment({
+  position,
+}: {
+  position: [number, number, number];
+}) {
+  return (
+    <group position={position}>
+      {/* Main building body — 3 stories */}
+      <mesh position={[0, 0.45, 0]} castShadow>
+        <boxGeometry args={[0.7, 0.9, 0.6]} />
+        <meshStandardMaterial color="#e0e0e0" roughness={0.6} flatShading />
+      </mesh>
+      {/* Floor separators — dark lines */}
+      {[0.3, 0.6, 0.9].map((y, i) => (
+        <mesh key={`floor-sep-${i}`} position={[0, y, 0.305]}>
+          <boxGeometry args={[0.72, 0.015, 0.005]} />
+          <meshStandardMaterial color="#424242" roughness={0.9} flatShading />
+        </mesh>
+      ))}
+      {/* Windows — 3 per floor, emissive yellow */}
+      {[0.18, 0.48, 0.78].map((y, fi) =>
+        [-0.2, 0, 0.2].map((x, wi) => (
+          <mesh key={`win-${fi}-${wi}`} position={[x, y, 0.306]}>
+            <boxGeometry args={[0.1, 0.08, 0.005]} />
+            <meshStandardMaterial color="#ffee58" emissive="#ffee58" emissiveIntensity={0.4} flatShading />
+          </mesh>
+        ))
+      )}
+      {/* Flat roof */}
+      <mesh position={[0, 0.91, 0]} castShadow>
+        <boxGeometry args={[0.74, 0.02, 0.64]} />
+        <meshStandardMaterial color="#bdbdbd" roughness={0.7} flatShading />
+      </mesh>
+      {/* AC unit on roof */}
+      <mesh position={[0.2, 0.96, -0.1]} castShadow>
+        <boxGeometry args={[0.12, 0.08, 0.1]} />
+        <meshStandardMaterial color="#9e9e9e" roughness={0.7} flatShading />
+      </mesh>
+      {/* Balconies — protruding thin boxes */}
+      {[0.48, 0.78].map((y, i) => (
+        <group key={`balcony-${i}`}>
+          {/* Balcony floor */}
+          <mesh position={[-0.2, y - 0.06, 0.38]} castShadow>
+            <boxGeometry args={[0.15, 0.015, 0.1]} />
+            <meshStandardMaterial color="#bdbdbd" roughness={0.7} flatShading />
+          </mesh>
+          {/* Balcony railing */}
+          <mesh position={[-0.2, y, 0.43]}>
+            <cylinderGeometry args={[0.003, 0.003, 0.1, 4]} />
+            <meshStandardMaterial color="#757575" roughness={0.5} metalness={0.3} flatShading />
+          </mesh>
+          {/* Railing top bar */}
+          <mesh position={[-0.2, y + 0.05, 0.38]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.003, 0.003, 0.1, 4]} />
+            <meshStandardMaterial color="#757575" roughness={0.5} metalness={0.3} flatShading />
+          </mesh>
+        </group>
+      ))}
+      {/* Glass entrance door */}
+      <mesh position={[0, 0.08, 0.306]}>
+        <boxGeometry args={[0.12, 0.16, 0.005]} />
+        <meshStandardMaterial color="#4dd0e1" emissive="#4dd0e1" emissiveIntensity={0.2} flatShading />
+      </mesh>
+      {/* Planter boxes at base */}
+      {[-0.25, 0.25].map((x, i) => (
+        <mesh key={`planter-${i}`} position={[x, 0.03, 0.35]} castShadow>
+          <boxGeometry args={[0.1, 0.05, 0.06]} />
+          <meshStandardMaterial color="#43a047" roughness={0.8} flatShading />
+        </mesh>
+      ))}
+      <GroundShadow radius={0.5} />
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// GameFactory — Industrial building
+// ---------------------------------------------------------------------------
+export function GameFactory({
+  position,
+}: {
+  position: [number, number, number];
+}) {
+  const ventRef = useRef<Mesh>(null);
+  useFrame((_, delta) => {
+    if (ventRef.current) ventRef.current.rotation.y += delta * 2;
+  });
+
+  return (
+    <group position={position}>
+      {/* Main building */}
+      <mesh position={[0, 0.3, 0]} castShadow>
+        <boxGeometry args={[0.9, 0.6, 0.7]} />
+        <meshStandardMaterial color="#424242" roughness={0.7} flatShading />
+      </mesh>
+      {/* Smokestacks */}
+      {[-0.2, 0.2].map((x, i) => (
+        <group key={`stack-${i}`}>
+          <mesh position={[x, 0.8, -0.15]} castShadow>
+            <cylinderGeometry args={[0.04, 0.06, 0.5, 8]} />
+            <meshStandardMaterial color="#616161" roughness={0.7} flatShading />
+          </mesh>
+          {/* Smoke puffs */}
+          {[1.1, 1.2, 1.32].map((y, j) => (
+            <Float key={`smoke-${i}-${j}`} speed={1.2} floatIntensity={0.04} rotationIntensity={0}>
+              <mesh position={[x + j * 0.01, y, -0.15]}>
+                <sphereGeometry args={[0.025 + j * 0.01, 5, 4]} />
+                <meshStandardMaterial color="#bdbdbd" transparent opacity={0.4 - j * 0.1} flatShading depthWrite={false} />
+              </mesh>
+            </Float>
+          ))}
+        </group>
+      ))}
+      {/* Loading dock — platform */}
+      <mesh position={[0, 0.06, 0.42]} castShadow>
+        <boxGeometry args={[0.4, 0.06, 0.15]} />
+        <meshStandardMaterial color="#757575" roughness={0.8} flatShading />
+      </mesh>
+      {/* Small truck on dock */}
+      <mesh position={[0, 0.14, 0.42]} castShadow>
+        <boxGeometry args={[0.15, 0.08, 0.1]} />
+        <meshStandardMaterial color="#e0e0e0" roughness={0.6} flatShading />
+      </mesh>
+      {/* Truck wheels */}
+      {[-0.06, 0.06].map((x, i) => (
+        <mesh key={`tw-${i}`} position={[x, 0.09, 0.48]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.02, 0.02, 0.02, 6]} />
+          <meshStandardMaterial color="#212121" roughness={0.9} flatShading />
+        </mesh>
+      ))}
+      {/* Large sliding door */}
+      <mesh position={[0, 0.22, 0.355]}>
+        <boxGeometry args={[0.3, 0.35, 0.01]} />
+        <meshStandardMaterial color="#757575" roughness={0.6} flatShading />
+      </mesh>
+      {/* Ventilation unit on roof — spinning */}
+      <mesh ref={ventRef} position={[-0.25, 0.65, 0.15]} castShadow>
+        <cylinderGeometry args={[0.06, 0.06, 0.06, 8]} />
+        <meshStandardMaterial color="#9e9e9e" roughness={0.5} metalness={0.2} flatShading />
+      </mesh>
+      {/* Warning stripes near door */}
+      {[0.08, 0.04, 0.0, -0.04, -0.08].map((y, i) => (
+        <mesh key={`stripe-${i}`} position={[i % 2 === 0 ? -0.18 : -0.17, y + 0.06, 0.356]}>
+          <boxGeometry args={[0.04, 0.015, 0.005]} />
+          <meshStandardMaterial color={i % 2 === 0 ? "#ffeb3b" : "#212121"} roughness={0.8} flatShading />
+        </mesh>
+      ))}
+      {/* Conveyor belt — angled boxes from building to ground */}
+      <mesh position={[0.35, 0.2, 0.3]} rotation={[0, 0, -Math.PI / 6]} castShadow>
+        <boxGeometry args={[0.04, 0.35, 0.08]} />
+        <meshStandardMaterial color="#616161" roughness={0.6} flatShading />
+      </mesh>
+      <GroundShadow radius={0.6} />
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// GameBank — Financial institution (classical-modern hybrid)
+// ---------------------------------------------------------------------------
+export function GameBank({
+  position,
+}: {
+  position: [number, number, number];
+}) {
+  return (
+    <group position={position}>
+      {/* Steps — 3 ascending */}
+      {[0.015, 0.04, 0.065].map((y, i) => (
+        <mesh key={`step-${i}`} position={[0, y, 0.32 + i * 0.04]} castShadow>
+          <boxGeometry args={[0.7 - i * 0.05, 0.025, 0.08]} />
+          <meshStandardMaterial color="#e0e0e0" roughness={0.6} flatShading />
+        </mesh>
+      ))}
+      {/* Main building body */}
+      <mesh position={[0, 0.35, 0]} castShadow>
+        <boxGeometry args={[0.8, 0.55, 0.7]} />
+        <meshStandardMaterial color="#f5f5f5" roughness={0.5} flatShading />
+      </mesh>
+      {/* 4 front columns */}
+      {[-0.28, -0.1, 0.1, 0.28].map((x, i) => (
+        <group key={`col-${i}`}>
+          <mesh position={[x, 0.35, 0.38]} castShadow>
+            <cylinderGeometry args={[0.03, 0.035, 0.55, 8]} />
+            <meshStandardMaterial color="#eeeeee" roughness={0.4} flatShading />
+          </mesh>
+          {/* Column capital */}
+          <mesh position={[x, 0.63, 0.38]} castShadow>
+            <boxGeometry args={[0.08, 0.03, 0.08]} />
+            <meshStandardMaterial color="#e0e0e0" roughness={0.4} flatShading />
+          </mesh>
+        </group>
+      ))}
+      {/* Gold-tinted glass facade */}
+      <mesh position={[0, 0.38, 0.356]}>
+        <boxGeometry args={[0.4, 0.3, 0.005]} />
+        <meshStandardMaterial color="#ffd54f" emissive="#ffd54f" emissiveIntensity={0.15} transparent opacity={0.7} flatShading />
+      </mesh>
+      {/* Ornate door */}
+      <mesh position={[0, 0.15, 0.356]}>
+        <boxGeometry args={[0.12, 0.2, 0.01]} />
+        <meshStandardMaterial color="#5d4037" roughness={0.8} flatShading />
+      </mesh>
+      {/* Vault door on side — circle with cross */}
+      <mesh position={[0.406, 0.3, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <circleGeometry args={[0.1, 16]} />
+        <meshStandardMaterial color="#9e9e9e" roughness={0.4} metalness={0.5} flatShading />
+      </mesh>
+      {/* Vault cross */}
+      <mesh position={[0.41, 0.3, 0]}>
+        <boxGeometry args={[0.005, 0.15, 0.02]} />
+        <meshStandardMaterial color="#616161" roughness={0.5} metalness={0.3} flatShading />
+      </mesh>
+      <mesh position={[0.41, 0.3, 0]}>
+        <boxGeometry args={[0.005, 0.02, 0.15]} />
+        <meshStandardMaterial color="#616161" roughness={0.5} metalness={0.3} flatShading />
+      </mesh>
+      {/* Roof pediment */}
+      <mesh position={[0, 0.64, 0]} castShadow>
+        <boxGeometry args={[0.85, 0.03, 0.75]} />
+        <meshStandardMaterial color="#e0e0e0" roughness={0.5} flatShading />
+      </mesh>
+      {/* Clock tower element */}
+      <mesh position={[0, 0.78, 0]} castShadow>
+        <cylinderGeometry args={[0.04, 0.04, 0.25, 8]} />
+        <meshStandardMaterial color="#f5f5f5" roughness={0.5} flatShading />
+      </mesh>
+      {/* Clock face */}
+      <mesh position={[0, 0.82, 0.045]} rotation={[0, 0, 0]}>
+        <circleGeometry args={[0.035, 12]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.3} flatShading />
+      </mesh>
+      {/* Clock hands */}
+      <mesh position={[0, 0.835, 0.048]}>
+        <boxGeometry args={[0.003, 0.025, 0.003]} />
+        <meshStandardMaterial color="#212121" flatShading />
+      </mesh>
+      <mesh position={[0.008, 0.82, 0.048]} rotation={[0, 0, Math.PI / 4]}>
+        <boxGeometry args={[0.003, 0.018, 0.003]} />
+        <meshStandardMaterial color="#212121" flatShading />
+      </mesh>
+      {/* Gold sphere on top */}
+      <mesh position={[0, 0.93, 0]} castShadow>
+        <sphereGeometry args={[0.03, 8, 6]} />
+        <meshStandardMaterial color="#ffd54f" roughness={0.3} metalness={0.5} flatShading />
+      </mesh>
+      <GroundShadow radius={0.55} />
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// GameHospital — Medical facility
+// ---------------------------------------------------------------------------
+export function GameHospital({
+  position,
+}: {
+  position: [number, number, number];
+}) {
+  return (
+    <group position={position}>
+      {/* Main building */}
+      <mesh position={[0, 0.3, 0]} castShadow>
+        <boxGeometry args={[0.8, 0.55, 0.6]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.5} flatShading />
+      </mesh>
+      {/* Red cross — horizontal */}
+      <mesh position={[0, 0.38, 0.305]}>
+        <boxGeometry args={[0.18, 0.05, 0.005]} />
+        <meshStandardMaterial color="#d32f2f" roughness={0.7} flatShading />
+      </mesh>
+      {/* Red cross — vertical */}
+      <mesh position={[0, 0.38, 0.305]}>
+        <boxGeometry args={[0.05, 0.18, 0.005]} />
+        <meshStandardMaterial color="#d32f2f" roughness={0.7} flatShading />
+      </mesh>
+      {/* Windows — 2 rows of 3 */}
+      {[0.2, 0.42].map((y, ri) =>
+        [-0.25, -0.05, 0.15].map((x, wi) => (
+          <mesh key={`hwin-${ri}-${wi}`} position={[x, y, 0.306]}>
+            <boxGeometry args={[0.08, 0.06, 0.005]} />
+            <meshStandardMaterial color="#e3f2fd" emissive="#e3f2fd" emissiveIntensity={0.3} flatShading />
+          </mesh>
+        ))
+      )}
+      {/* Flat roof */}
+      <mesh position={[0, 0.58, 0]} castShadow>
+        <boxGeometry args={[0.84, 0.02, 0.64]} />
+        <meshStandardMaterial color="#e0e0e0" roughness={0.6} flatShading />
+      </mesh>
+      {/* Helicopter pad on roof — circle */}
+      <mesh position={[0.15, 0.6, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.12, 12]} />
+        <meshStandardMaterial color="#ffeb3b" roughness={0.7} flatShading />
+      </mesh>
+      {/* H mark on helipad */}
+      <mesh position={[0.15, 0.605, 0]}>
+        <boxGeometry args={[0.06, 0.005, 0.01]} />
+        <meshStandardMaterial color="#ffffff" flatShading />
+      </mesh>
+      <mesh position={[0.12, 0.605, 0]}>
+        <boxGeometry args={[0.01, 0.005, 0.06]} />
+        <meshStandardMaterial color="#ffffff" flatShading />
+      </mesh>
+      <mesh position={[0.18, 0.605, 0]}>
+        <boxGeometry args={[0.01, 0.005, 0.06]} />
+        <meshStandardMaterial color="#ffffff" flatShading />
+      </mesh>
+      {/* Ambulance at entrance */}
+      <mesh position={[-0.2, 0.06, 0.4]} castShadow>
+        <boxGeometry args={[0.18, 0.1, 0.08]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.5} flatShading />
+      </mesh>
+      {/* Ambulance red stripe */}
+      <mesh position={[-0.2, 0.06, 0.445]}>
+        <boxGeometry args={[0.15, 0.02, 0.005]} />
+        <meshStandardMaterial color="#d32f2f" roughness={0.7} flatShading />
+      </mesh>
+      {/* Ambulance blue light */}
+      <mesh position={[-0.2, 0.13, 0.4]}>
+        <boxGeometry args={[0.04, 0.025, 0.03]} />
+        <meshStandardMaterial color="#2196f3" emissive="#2196f3" emissiveIntensity={0.6} flatShading />
+      </mesh>
+      {/* Ambulance wheels */}
+      {[-0.27, -0.13].map((x, i) => (
+        <mesh key={`amb-w-${i}`} position={[x, 0.02, 0.44]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.02, 0.02, 0.015, 6]} />
+          <meshStandardMaterial color="#212121" roughness={0.9} flatShading />
+        </mesh>
+      ))}
+      {/* Entrance canopy */}
+      <mesh position={[0.1, 0.52, 0.38]} castShadow>
+        <boxGeometry args={[0.3, 0.015, 0.15]} />
+        <meshStandardMaterial color="#e0e0e0" roughness={0.6} flatShading />
+      </mesh>
+      {/* Garden area beside building */}
+      <mesh position={[0.5, 0.02, 0]} castShadow>
+        <boxGeometry args={[0.15, 0.03, 0.4]} />
+        <meshStandardMaterial color="#43a047" roughness={0.8} flatShading />
+      </mesh>
+      <GroundShadow radius={0.55} />
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// GameSchool — Educational building
+// ---------------------------------------------------------------------------
+export function GameSchool({
+  position,
+}: {
+  position: [number, number, number];
+}) {
+  return (
+    <group position={position}>
+      {/* Main building — warm brick */}
+      <mesh position={[0, 0.25, 0]} castShadow>
+        <boxGeometry args={[0.9, 0.45, 0.6]} />
+        <meshStandardMaterial color="#8d6e63" roughness={0.8} flatShading />
+      </mesh>
+      {/* Bell tower — taller center section */}
+      <mesh position={[0, 0.6, 0]} castShadow>
+        <boxGeometry args={[0.2, 0.35, 0.2]} />
+        <meshStandardMaterial color="#795548" roughness={0.8} flatShading />
+      </mesh>
+      {/* Tower roof */}
+      <mesh position={[0, 0.82, 0]} castShadow>
+        <boxGeometry args={[0.24, 0.03, 0.24]} />
+        <meshStandardMaterial color="#5d4037" roughness={0.9} flatShading />
+      </mesh>
+      {/* Bell */}
+      <mesh position={[0, 0.73, 0.105]}>
+        <sphereGeometry args={[0.025, 6, 5]} />
+        <meshStandardMaterial color="#ffd54f" roughness={0.3} metalness={0.5} flatShading />
+      </mesh>
+      {/* Clock face on tower */}
+      <mesh position={[0, 0.6, 0.105]}>
+        <circleGeometry args={[0.04, 10]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.3} flatShading />
+      </mesh>
+      {/* Clock lines */}
+      <mesh position={[0, 0.62, 0.108]}>
+        <boxGeometry args={[0.003, 0.025, 0.003]} />
+        <meshStandardMaterial color="#212121" flatShading />
+      </mesh>
+      <mesh position={[0.015, 0.6, 0.108]} rotation={[0, 0, Math.PI / 3]}>
+        <boxGeometry args={[0.003, 0.02, 0.003]} />
+        <meshStandardMaterial color="#212121" flatShading />
+      </mesh>
+      {/* Classroom windows — 2 rows of 4 */}
+      {[0.15, 0.35].map((y, ri) =>
+        [-0.32, -0.15, 0.15, 0.32].map((x, wi) => (
+          <mesh key={`swin-${ri}-${wi}`} position={[x, y, 0.305]}>
+            <boxGeometry args={[0.08, 0.07, 0.005]} />
+            <meshStandardMaterial color="#ffee58" emissive="#ffee58" emissiveIntensity={0.3} flatShading />
+          </mesh>
+        ))
+      )}
+      {/* Main roof */}
+      <mesh position={[0, 0.49, 0]} castShadow>
+        <boxGeometry args={[0.94, 0.025, 0.64]} />
+        <meshStandardMaterial color="#5d4037" roughness={0.9} flatShading />
+      </mesh>
+      {/* Flagpole */}
+      <mesh position={[0.38, 0.55, 0.25]} castShadow>
+        <cylinderGeometry args={[0.008, 0.008, 0.6, 4]} />
+        <meshStandardMaterial color="#9e9e9e" roughness={0.4} metalness={0.3} flatShading />
+      </mesh>
+      {/* Flag */}
+      <mesh position={[0.42, 0.8, 0.25]}>
+        <boxGeometry args={[0.08, 0.05, 0.005]} />
+        <meshStandardMaterial color="#d32f2f" roughness={0.7} flatShading />
+      </mesh>
+      {/* Playground — swing set */}
+      {[-0.35, -0.25].map((x, i) => (
+        <mesh key={`swing-pole-${i}`} position={[x, 0.15, -0.42]} castShadow>
+          <cylinderGeometry args={[0.008, 0.008, 0.25, 4]} />
+          <meshStandardMaterial color="#f57c00" roughness={0.6} flatShading />
+        </mesh>
+      ))}
+      {/* Swing crossbar */}
+      <mesh position={[-0.3, 0.27, -0.42]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.006, 0.006, 0.12, 4]} />
+        <meshStandardMaterial color="#f57c00" roughness={0.6} flatShading />
+      </mesh>
+      {/* Slide */}
+      <mesh position={[-0.1, 0.1, -0.42]} rotation={[0, 0, -Math.PI / 5]} castShadow>
+        <boxGeometry args={[0.04, 0.2, 0.06]} />
+        <meshStandardMaterial color="#4caf50" roughness={0.6} flatShading />
+      </mesh>
+      {/* Books near door */}
+      {[
+        { x: 0.2, color: "#d32f2f" },
+        { x: 0.23, color: "#1565c0" },
+        { x: 0.215, color: "#43a047" },
+      ].map((b, i) => (
+        <mesh key={`book-${i}`} position={[b.x, 0.04 + i * 0.02, 0.35]} castShadow>
+          <boxGeometry args={[0.04, 0.015, 0.03]} />
+          <meshStandardMaterial color={b.color} roughness={0.7} flatShading />
+        </mesh>
+      ))}
+      <GroundShadow radius={0.55} />
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// GamePowerPlant — Energy facility with cooling towers
+// ---------------------------------------------------------------------------
+export function GamePowerPlant({
+  position,
+}: {
+  position: [number, number, number];
+}) {
+  return (
+    <group position={position}>
+      {/* Main facility building */}
+      <mesh position={[0, 0.2, 0]} castShadow>
+        <boxGeometry args={[0.6, 0.35, 0.5]} />
+        <meshStandardMaterial color="#616161" roughness={0.7} flatShading />
+      </mesh>
+      {/* Cooling towers — 2 hyperboloid shapes (approximated with tapered cylinders) */}
+      {[-0.25, 0.25].map((x, i) => (
+        <group key={`tower-${i}`}>
+          {/* Lower wider section */}
+          <mesh position={[x, 0.2, -0.15]} castShadow>
+            <cylinderGeometry args={[0.08, 0.14, 0.35, 10]} />
+            <meshStandardMaterial color="#9e9e9e" roughness={0.6} flatShading />
+          </mesh>
+          {/* Upper wider section */}
+          <mesh position={[x, 0.55, -0.15]} castShadow>
+            <cylinderGeometry args={[0.12, 0.08, 0.35, 10]} />
+            <meshStandardMaterial color="#9e9e9e" roughness={0.6} flatShading />
+          </mesh>
+          {/* Steam rising */}
+          {[0.78, 0.88, 1.0].map((y, j) => (
+            <Float key={`steam-${i}-${j}`} speed={1.5} floatIntensity={0.05} rotationIntensity={0}>
+              <mesh position={[x + j * 0.01, y, -0.15]}>
+                <sphereGeometry args={[0.03 + j * 0.015, 5, 4]} />
+                <meshStandardMaterial color="#ffffff" transparent opacity={0.35 - j * 0.1} flatShading depthWrite={false} />
+              </mesh>
+            </Float>
+          ))}
+        </group>
+      ))}
+      {/* Power line extending outward */}
+      <mesh position={[0.45, 0.5, 0.2]} castShadow>
+        <cylinderGeometry args={[0.008, 0.008, 0.6, 4]} />
+        <meshStandardMaterial color="#616161" roughness={0.5} metalness={0.3} flatShading />
+      </mesh>
+      {/* Wire on power line */}
+      <mesh position={[0.45, 0.45, 0.35]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.003, 0.003, 0.2, 4]} />
+        <meshStandardMaterial color="#212121" roughness={0.7} flatShading />
+      </mesh>
+      {/* Warning signs — yellow triangles (approximated as boxes) */}
+      <mesh position={[0.32, 0.15, 0.26]}>
+        <boxGeometry args={[0.06, 0.06, 0.005]} />
+        <meshStandardMaterial color="#ffeb3b" roughness={0.7} flatShading />
+      </mesh>
+      {/* Fence compound border */}
+      {[
+        { pos: [0.5, 0.08, 0] as [number, number, number], size: [0.01, 0.15, 0.7] as [number, number, number] },
+        { pos: [-0.5, 0.08, 0] as [number, number, number], size: [0.01, 0.15, 0.7] as [number, number, number] },
+        { pos: [0, 0.08, 0.35] as [number, number, number], size: [1.0, 0.15, 0.01] as [number, number, number] },
+        { pos: [0, 0.08, -0.35] as [number, number, number], size: [1.0, 0.15, 0.01] as [number, number, number] },
+      ].map((f, i) => (
+        <mesh key={`fence-${i}`} position={f.pos}>
+          <boxGeometry args={f.size} />
+          <meshStandardMaterial color="#78909c" transparent opacity={0.5} roughness={0.8} flatShading />
+        </mesh>
+      ))}
+      {/* Gate opening */}
+      <mesh position={[0, 0.08, 0.35]}>
+        <boxGeometry args={[0.15, 0.16, 0.015]} />
+        <meshStandardMaterial color="#616161" roughness={0.6} flatShading />
+      </mesh>
+      <GroundShadow radius={0.6} />
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// GameSkyscraper — Tall modern glass tower
+// ---------------------------------------------------------------------------
+export function GameSkyscraper({
+  position,
+}: {
+  position: [number, number, number];
+}) {
+  return (
+    <group position={position}>
+      {/* Entrance lobby — wider base */}
+      <mesh position={[0, 0.1, 0]} castShadow>
+        <boxGeometry args={[0.55, 0.2, 0.55]} />
+        <meshStandardMaterial color="#607d8b" roughness={0.4} metalness={0.2} flatShading />
+      </mesh>
+      {/* Main tower */}
+      <mesh position={[0, 0.85, 0]} castShadow>
+        <boxGeometry args={[0.4, 1.3, 0.4]} />
+        <meshStandardMaterial color="#78909c" roughness={0.3} metalness={0.4} flatShading />
+      </mesh>
+      {/* Floor separators — many thin dark lines */}
+      {Array.from({ length: 12 }, (_, i) => 0.25 + i * 0.1).map((y, i) => (
+        <mesh key={`floor-${i}`} position={[0, y, 0.205]}>
+          <boxGeometry args={[0.42, 0.008, 0.005]} />
+          <meshStandardMaterial color="#37474f" roughness={0.8} flatShading />
+        </mesh>
+      ))}
+      {/* Emissive windows — scattered pattern */}
+      {[
+        [0.1, 0.35], [-0.1, 0.55], [0.12, 0.75], [-0.08, 0.95],
+        [0.05, 1.15], [-0.12, 0.45], [0.08, 0.65], [-0.05, 0.85],
+        [0.14, 1.05], [-0.1, 1.25], [0.0, 0.3], [-0.14, 0.7],
+        [0.06, 1.35], [-0.08, 1.1], [0.12, 0.5],
+      ].map(([x, y], i) => (
+        <mesh key={`skwin-${i}`} position={[x, y, 0.206]}>
+          <boxGeometry args={[0.04, 0.035, 0.005]} />
+          <meshStandardMaterial color="#ffee58" emissive="#ffee58" emissiveIntensity={0.35} flatShading />
+        </mesh>
+      ))}
+      {/* Crown lighting ring near top */}
+      {[-0.2, 0, 0.2].map((x, i) => (
+        <mesh key={`crown-${i}`} position={[x, 1.42, 0.205]}>
+          <boxGeometry args={[0.04, 0.02, 0.005]} />
+          <meshStandardMaterial color="#4dd0e1" emissive="#4dd0e1" emissiveIntensity={0.5} flatShading />
+        </mesh>
+      ))}
+      {/* Antenna/spire on top */}
+      <mesh position={[0, 1.6, 0]} castShadow>
+        <cylinderGeometry args={[0.005, 0.015, 0.25, 4]} />
+        <meshStandardMaterial color="#9e9e9e" roughness={0.4} metalness={0.4} flatShading />
+      </mesh>
+      {/* Antenna tip sphere */}
+      <mesh position={[0, 1.73, 0]}>
+        <sphereGeometry args={[0.015, 6, 5]} />
+        <meshStandardMaterial color="#ef5350" emissive="#ef5350" emissiveIntensity={0.5} flatShading />
+      </mesh>
+      {/* Helipad on roof */}
+      <mesh position={[0, 1.51, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.08, 10]} />
+        <meshStandardMaterial color="#ffeb3b" roughness={0.7} flatShading />
+      </mesh>
+      {/* Helipad H */}
+      <mesh position={[0, 1.515, 0]}>
+        <boxGeometry args={[0.04, 0.005, 0.008]} />
+        <meshStandardMaterial color="#ffffff" flatShading />
+      </mesh>
+      <mesh position={[-0.015, 1.515, 0]}>
+        <boxGeometry args={[0.008, 0.005, 0.04]} />
+        <meshStandardMaterial color="#ffffff" flatShading />
+      </mesh>
+      <mesh position={[0.015, 1.515, 0]}>
+        <boxGeometry args={[0.008, 0.005, 0.04]} />
+        <meshStandardMaterial color="#ffffff" flatShading />
+      </mesh>
+      <GroundShadow radius={0.45} />
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// GameAirport — Aviation hub with control tower and runway
+// ---------------------------------------------------------------------------
+export function GameAirport({
+  position,
+}: {
+  position: [number, number, number];
+}) {
+  const radarRef = useRef<Mesh>(null);
+  useFrame((_, delta) => {
+    if (radarRef.current) radarRef.current.rotation.y += delta * 1.5;
+  });
+
+  return (
+    <group position={position}>
+      {/* Terminal building — long flat */}
+      <mesh position={[0, 0.15, 0]} castShadow>
+        <boxGeometry args={[1.2, 0.3, 0.5]} />
+        <meshStandardMaterial color="#e0e0e0" roughness={0.5} flatShading />
+      </mesh>
+      {/* Glass facade — blue-tint windows */}
+      {Array.from({ length: 8 }, (_, i) => -0.5 + i * 0.14).map((x, i) => (
+        <mesh key={`twin-${i}`} position={[x, 0.18, 0.256]}>
+          <boxGeometry args={[0.08, 0.12, 0.005]} />
+          <meshStandardMaterial color="#4fc3f7" emissive="#4fc3f7" emissiveIntensity={0.2} flatShading />
+        </mesh>
+      ))}
+      {/* Control tower — on left end */}
+      <mesh position={[-0.5, 0.45, 0]} castShadow>
+        <cylinderGeometry args={[0.06, 0.07, 0.6, 8]} />
+        <meshStandardMaterial color="#bdbdbd" roughness={0.5} flatShading />
+      </mesh>
+      {/* Observation deck — wider cylinder at top */}
+      <mesh position={[-0.5, 0.78, 0]} castShadow>
+        <cylinderGeometry args={[0.1, 0.06, 0.08, 8]} />
+        <meshStandardMaterial color="#90a4ae" roughness={0.4} metalness={0.2} flatShading />
+      </mesh>
+      {/* Observation windows */}
+      <mesh position={[-0.5, 0.78, 0.08]}>
+        <boxGeometry args={[0.12, 0.04, 0.005]} />
+        <meshStandardMaterial color="#4fc3f7" emissive="#4fc3f7" emissiveIntensity={0.3} flatShading />
+      </mesh>
+      {/* Radar dish on tower — rotating */}
+      <mesh ref={radarRef} position={[-0.5, 0.88, 0]} castShadow>
+        <coneGeometry args={[0.04, 0.02, 8]} />
+        <meshStandardMaterial color="#9e9e9e" roughness={0.4} metalness={0.3} flatShading />
+      </mesh>
+      {/* Runway — long thin grey strip */}
+      <mesh position={[0.3, 0.015, 0.45]} castShadow>
+        <boxGeometry args={[1.0, 0.01, 0.15]} />
+        <meshStandardMaterial color="#616161" roughness={0.8} flatShading />
+      </mesh>
+      {/* Runway center line */}
+      {Array.from({ length: 6 }, (_, i) => -0.1 + i * 0.15).map((x, i) => (
+        <mesh key={`rline-${i}`} position={[x, 0.025, 0.45]}>
+          <boxGeometry args={[0.06, 0.005, 0.015]} />
+          <meshStandardMaterial color="#ffffff" roughness={0.7} flatShading />
+        </mesh>
+      ))}
+      {/* Airplane on runway */}
+      {/* Fuselage */}
+      <mesh position={[0.5, 0.06, 0.45]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.02, 0.02, 0.2, 6]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.4} flatShading />
+      </mesh>
+      {/* Wings — delta shape */}
+      <mesh position={[0.5, 0.06, 0.45]} castShadow>
+        <boxGeometry args={[0.06, 0.008, 0.2]} />
+        <meshStandardMaterial color="#e0e0e0" roughness={0.4} flatShading />
+      </mesh>
+      {/* Tail fin */}
+      <mesh position={[0.4, 0.1, 0.45]} castShadow>
+        <boxGeometry args={[0.03, 0.06, 0.008]} />
+        <meshStandardMaterial color="#e0e0e0" roughness={0.4} flatShading />
+      </mesh>
+      {/* Windsock pole */}
+      <mesh position={[0.7, 0.1, 0.55]} castShadow>
+        <cylinderGeometry args={[0.005, 0.005, 0.2, 4]} />
+        <meshStandardMaterial color="#9e9e9e" roughness={0.5} flatShading />
+      </mesh>
+      {/* Windsock cone */}
+      <mesh position={[0.72, 0.19, 0.55]} rotation={[0, 0, Math.PI / 2]}>
+        <coneGeometry args={[0.015, 0.06, 6]} />
+        <meshStandardMaterial color="#ff9800" roughness={0.7} flatShading />
+      </mesh>
+      <GroundShadow radius={0.7} />
+    </group>
+  );
+}

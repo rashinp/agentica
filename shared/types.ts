@@ -16,7 +16,7 @@ export interface ResourceDeposit {
 
 // === Structures ===
 
-export type StructureType = "hut" | "farm" | "mine" | "sawmill" | "masonry" | "wall" | "port" | "barracks" | "treasury" | "market" | "bridge" | "library" | "intelligence_post" | "forge" | "workshop" | "armory" | "siege_workshop";
+export type StructureType = "hut" | "farm" | "mine" | "sawmill" | "masonry" | "wall" | "port" | "barracks" | "treasury" | "market" | "bridge" | "library" | "intelligence_post" | "forge" | "workshop" | "armory" | "siege_workshop" | "apartment" | "factory" | "bank" | "hospital" | "school" | "power_plant" | "skyscraper" | "airport";
 
 export interface StructureCost {
   food?: number;
@@ -152,6 +152,58 @@ export const STRUCTURE_DEFS: Record<StructureType, StructureDefinition> = {
     description: "Builds siege engines to breach walls.",
     buildableTerrain: ["grass", "rock"],
     provides: "siege_engines",
+  },
+  // Modern structures — unlock with advanced tech or high population
+  apartment: {
+    type: "apartment",
+    cost: { bricks: 15, planks: 10, iron_bars: 5 },
+    description: "High-density housing. Holds 8 citizens.",
+    buildableTerrain: ["grass"],
+    citizenCapacity: 8,
+  },
+  factory: {
+    type: "factory",
+    cost: { iron_bars: 15, bricks: 10, tools: 5 },
+    description: "Mass-produces tools and goods.",
+    buildableTerrain: ["grass", "rock"],
+    provides: "tools",
+  },
+  bank: {
+    type: "bank",
+    cost: { bricks: 20, gold: 15, iron_bars: 5 },
+    description: "Financial institution. Increases trade profits.",
+    buildableTerrain: ["grass"],
+  },
+  hospital: {
+    type: "hospital",
+    cost: { bricks: 15, planks: 10, tools: 5 },
+    description: "Heals citizens, prevents disease, boosts happiness.",
+    buildableTerrain: ["grass"],
+  },
+  school: {
+    type: "school",
+    cost: { planks: 15, bricks: 10, gold: 5 },
+    description: "Educates citizens, boosts research speed.",
+    buildableTerrain: ["grass"],
+  },
+  power_plant: {
+    type: "power_plant",
+    cost: { iron_bars: 20, bricks: 15, tools: 10 },
+    description: "Powers modern buildings. Required for factories.",
+    buildableTerrain: ["rock"],
+  },
+  skyscraper: {
+    type: "skyscraper",
+    cost: { iron_bars: 30, bricks: 20, gold: 10 },
+    description: "Massive housing tower. Holds 20 citizens.",
+    buildableTerrain: ["grass"],
+    citizenCapacity: 20,
+  },
+  airport: {
+    type: "airport",
+    cost: { iron_bars: 25, planks: 15, tools: 10 },
+    description: "Enables instant cross-island travel and trade.",
+    buildableTerrain: ["grass"],
   },
 };
 
