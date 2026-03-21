@@ -37,14 +37,14 @@ function StructurePreview({ type, color = "#b45309" }: { type: string; color?: s
         <directionalLight position={[-3, 4, -3]} intensity={0.4} />
         <hemisphereLight args={["#87CEEB", "#8b6914", 0.3]} />
         <Suspense fallback={null}>
-          <group position={[0, 2.2, 0]}>
-            {/* Green ground plane */}
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -2.2, 0]} receiveShadow>
+          <group position={[0, 1.6, 0]}>
+            {/* Green ground plane at structure base level */}
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.8, 0]} receiveShadow>
               <circleGeometry args={[1.5, 16]} />
               <meshStandardMaterial color="#4a7c10" roughness={0.9} />
             </mesh>
-            {/* Structure renders at hexToWorld(0,0) which is (0, ISLAND_BASE_Y, 0) */}
-            <Structure type={type as StructureType} q={0} r={0} elevation={2} color={color} />
+            {/* Structure — elevation=1 so surface is at ISLAND_BASE_Y + 0.4 */}
+            <Structure type={type as StructureType} q={0} r={0} elevation={1} color={color} />
           </group>
         </Suspense>
         <OrbitControls
