@@ -234,10 +234,14 @@ export function HexTile({ tile, ownerColor, onSelect, isEdge }: HexTileProps) {
       )}
 
       {/* ---- Terrain decorations ---- */}
-      {tile.terrain === "grass" && (
+      {/* Grass and forest decorations on tiles WITHOUT structures are handled
+          by InstancedObjects.tsx (batched InstancedMesh) for much better perf.
+          Only render individual decorations here for tiles that have structures,
+          or for rock terrain (which has unique per-tile boulders/crystals). */}
+      {tile.terrain === "grass" && tile.structure && (
         <GrassDecoration q={q} r={r} surfaceY={surfaceY} />
       )}
-      {tile.terrain === "forest" && (
+      {tile.terrain === "forest" && tile.structure && (
         <ForestDecoration q={q} r={r} surfaceY={surfaceY} />
       )}
       {tile.terrain === "rock" && (

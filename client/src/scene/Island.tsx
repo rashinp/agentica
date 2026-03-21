@@ -1,7 +1,9 @@
 import { useMemo } from "react";
+import { Bvh } from "@react-three/drei";
 import type { WorldState, Tile, Island as IslandType } from "@agentica/shared";
 import { HexTile } from "./HexTile";
 import { Structure } from "./Structure";
+import { InstancedTrees, InstancedGrass } from "./InstancedObjects";
 import {
   TroopMarkers,
   BattleEffects,
@@ -103,26 +105,32 @@ export function Island({ worldState, onSelectTile }: IslandProps) {
 
   return (
     <group>
-      {/* Render visible tiles normally */}
-      {visibleTiles.map((tile) => (
-        <group key={tile.id}>
-          <HexTile
-            tile={tile}
-            ownerColor={tile.ownerId ? agentColors.get(tile.ownerId) ?? null : null}
-            onSelect={onSelectTile}
-            isEdge={edgeTiles.has(`${tile.coord.q},${tile.coord.r}`)}
-          />
-          {tile.structure && (
-            <Structure
-              type={tile.structure}
-              q={tile.coord.q}
-              r={tile.coord.r}
-              elevation={tile.elevation}
-              color={tile.ownerId ? agentColors.get(tile.ownerId) ?? "#888" : "#888"}
+      {/* Instanced rendering for repeated decorations (trees & grass) */}
+      <InstancedTrees tiles={visibleTiles} />
+      <InstancedGrass tiles={visibleTiles} />
+
+      {/* Render visible tiles with Bvh for automatic frustum culling */}
+      <Bvh firstHitOnly>
+        {visibleTiles.map((tile) => (
+          <group key={tile.id}>
+            <HexTile
+              tile={tile}
+              ownerColor={tile.ownerId ? agentColors.get(tile.ownerId) ?? null : null}
+              onSelect={onSelectTile}
+              isEdge={edgeTiles.has(`${tile.coord.q},${tile.coord.r}`)}
             />
-          )}
-        </group>
-      ))}
+            {tile.structure && (
+              <Structure
+                type={tile.structure}
+                q={tile.coord.q}
+                r={tile.coord.r}
+                elevation={tile.elevation}
+                color={tile.ownerId ? agentColors.get(tile.ownerId) ?? "#888" : "#888"}
+              />
+            )}
+          </group>
+        ))}
+      </Bvh>
 
       {/* Render fog tiles as dark silhouettes for hidden islands */}
       {fogTiles.map((tile) => (

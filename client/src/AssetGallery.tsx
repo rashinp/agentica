@@ -1,9 +1,31 @@
-import { Suspense } from "react";
+import { Suspense, useState, useRef, useEffect } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { CIVILIZATION_AGES, STRUCTURE_DEFS } from "@agentica/shared";
 import type { StructureType } from "@agentica/shared";
 import { Structure } from "./scene/Structure";
+
+/** Only mounts the Canvas when the element scrolls into view (with 200px preload margin). */
+function LazyCanvas({ children }: { children: React.ReactNode }) {
+  const [visible, setVisible] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => { if (entry.isIntersecting) setVisible(true); },
+      { rootMargin: "200px" },
+    );
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={ref} style={{ height: 220, background: "#1a1a2e", borderRadius: "8px 8px 0 0" }}>
+      {visible ? children : null}
+    </div>
+  );
+}
 
 const AGE_COLORS: Record<string, string> = {
   tribal: "#92400e",
@@ -23,7 +45,7 @@ const AGE_ICONS: Record<string, string> = {
 
 function StructurePreview({ type, color = "#b45309" }: { type: string; color?: string }) {
   return (
-    <div style={{ height: 220, background: "#1a1a2e", borderRadius: "8px 8px 0 0" }}>
+    <LazyCanvas>
       <Canvas
         camera={{ position: [1.5, 1.2, 1.5], fov: 45, near: 0.01, far: 100 }}
         style={{ height: "100%", width: "100%" }}
@@ -61,7 +83,7 @@ function StructurePreview({ type, color = "#b45309" }: { type: string; color?: s
           target={[0, 0.3, 0]}
         />
       </Canvas>
-    </div>
+    </LazyCanvas>
   );
 }
 
