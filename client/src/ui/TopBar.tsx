@@ -132,8 +132,27 @@ export function TopBar({ worldState, connected }: TopBarProps) {
         </div>
       </div>
 
-      {/* Right section: Connection status */}
+      {/* Right section: Gallery link + Connection status */}
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <a
+          href="#gallery"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            padding: "4px 10px",
+            ...UI.glassLight,
+            borderRadius: 20,
+            border: "1px solid rgba(255,255,255,0.08)",
+            color: UI.colors.text,
+            fontSize: UI.font.size.xs,
+            fontWeight: 600,
+            textDecoration: "none",
+            letterSpacing: "0.3px",
+          }}
+        >
+          Asset Gallery
+        </a>
         <div style={{
           display: "flex",
           alignItems: "center",

@@ -38,8 +38,9 @@ import type {
   HistoryEvent,
   Ruin,
   Road,
+  CivilizationAge,
 } from "@agentica/shared";
-import { STRUCTURE_DEFS, GOD_TIERS } from "@agentica/shared";
+import { STRUCTURE_DEFS, GOD_TIERS, CIVILIZATION_AGES } from "@agentica/shared";
 import { hexToId, hexNeighbors, hexDistance, hexesInRadius } from "./hex";
 import { generateIsland } from "./island";
 import { calculateCombatStrength, resolveSiegeTick } from "./combat";
@@ -276,6 +277,7 @@ export class World {
       creditScore: 100,
       nationId: null,
       happiness: 50,
+      age: "tribal",
     };
 
     this.colorIndex++;
@@ -577,6 +579,17 @@ export class World {
         success: false,
         error: `Cannot build ${structureType} on ${tile.terrain} terrain`,
       };
+    }
+
+    // Check age requirement
+    const age = this.calculateAge(agent);
+    const ageDef = CIVILIZATION_AGES.find(a => a.age === age);
+    const allUnlocked = CIVILIZATION_AGES
+      .filter(a => CIVILIZATION_AGES.indexOf(a) <= CIVILIZATION_AGES.indexOf(ageDef!))
+      .flatMap(a => a.unlocks);
+    if (!allUnlocked.includes(structureType)) {
+      const requiredAge = CIVILIZATION_AGES.find(a => a.unlocks.includes(structureType));
+      return { success: false, error: `${structureType} requires the ${requiredAge?.name ?? "a higher age"}` };
     }
 
     // Check tech requirements for advanced structures
@@ -2318,6 +2331,30 @@ export class World {
     return this.loans;
   }
 
+  // === Civilization Age ===
+
+  private calculateAge(agent: Agent): CivilizationAge {
+    const techCount = this.getResearchedTechs(agent.id).length;
+    const ownedTiles = this.tileList.filter(t => t.ownerId === agent.id);
+    const ownedStructures = ownedTiles
+      .filter(t => t.structure !== null)
+      .map(t => t.structure!);
+
+    // Walk ages in reverse to find the highest one the agent qualifies for
+    for (let i = CIVILIZATION_AGES.length - 1; i >= 0; i--) {
+      const ageDef = CIVILIZATION_AGES[i];
+      const req = ageDef.requirements;
+      if (agent.citizenCount < req.minCitizens) continue;
+      if (techCount < req.minTechs) continue;
+      if (req.requiredStructures) {
+        const hasAll = req.requiredStructures.every(s => ownedStructures.includes(s as StructureType));
+        if (!hasAll) continue;
+      }
+      return ageDef.age;
+    }
+    return "tribal";
+  }
+
   // === Tick Processing ===
 
   processTick(): void {
@@ -2818,6 +2855,21 @@ export class World {
       }
     }
 
+    // === Civilization Age Advancement ===
+    for (const agent of this.agents.values()) {
+      const newAge = this.calculateAge(agent);
+      if (newAge !== agent.age) {
+        const oldAge = agent.age;
+        agent.age = newAge;
+        // Only record history when advancing (not regressing)
+        const ageOrder = CIVILIZATION_AGES.map(a => a.age);
+        if (ageOrder.indexOf(newAge) > ageOrder.indexOf(oldAge)) {
+          const ageDef = CIVILIZATION_AGES.find(a => a.age === newAge);
+          this.recordHistory("age_advancement", `${agent.name} advanced to the ${ageDef?.name ?? newAge}!`, [agent.id]);
+        }
+      }
+    }
+
     // === Survival & Recovery ===
     // Agents with no resources get a lifeline. The world always provides a way back.
     for (const agent of this.agents.values()) {
@@ -3299,6 +3351,7 @@ export class World {
         nationId: agent.nationId,
         researchedTechs: this.getResearchedTechs(agent.id),
         happiness: agent.happiness,
+        age: agent.age,
       });
     }
 

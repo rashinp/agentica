@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { Canvas } from "@react-three/fiber";
 import { MapControls } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
@@ -12,6 +12,7 @@ import { TilePopup } from "./ui/TilePopup";
 import { Sidebar } from "./ui/Sidebar";
 import { NotificationToasts } from "./ui/NotificationToasts";
 import { UI } from "./ui/styles";
+import { AssetGallery } from "./AssetGallery";
 import type { Tile } from "@agentica/shared";
 
 type CameraPreset = "overview" | "closeup" | "top" | "island1" | "island2";
@@ -25,6 +26,20 @@ const CAMERA_PRESETS: { id: CameraPreset; label: string; icon: string }[] = [
 ];
 
 export default function App() {
+  const [page, setPage] = useState(window.location.hash === "#gallery" ? "gallery" : "game");
+
+  useEffect(() => {
+    const handler = () => setPage(window.location.hash === "#gallery" ? "gallery" : "game");
+    window.addEventListener("hashchange", handler);
+    return () => window.removeEventListener("hashchange", handler);
+  }, []);
+
+  if (page === "gallery") return <AssetGallery />;
+
+  return <GameView />;
+}
+
+function GameView() {
   const { worldState, connected } = useWorld();
   const [selectedTile, setSelectedTile] = useState<Tile | null>(null);
   const controlsRef = useRef<OrbitControlsImpl>(null);

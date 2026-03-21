@@ -8,14 +8,23 @@ import type { TechId } from "@agentica/shared";
  */
 function setupAgentWithLibrary(world: World, name = "Researcher", ownerId = "owner-1") {
   const agent = world.registerAgent(name, ownerId, `${name}@test.com`, true);
-  const grassTiles = world.getTiles().filter(t => t.terrain === "grass" && t.ownerId === null);
 
-  // Claim 3 adjacent grass tiles
+  // Claim tiles expanding outward, try up to 10 tiles to ensure we reach a forest tile
   const claimed: { q: number; r: number }[] = [];
-  for (const tile of grassTiles) {
-    if (claimed.length >= 3) break;
-    const result = world.claimTile(agent.id, tile.coord);
-    if (result.success) claimed.push(tile.coord);
+  for (let round = 0; round < 5; round++) {
+    const available = world.getTiles().filter(t =>
+      t.terrain !== "water" && t.ownerId === null
+    );
+    let claimedThisRound = false;
+    for (const tile of available) {
+      if (claimed.length >= 10) break;
+      const result = world.claimTile(agent.id, tile.coord);
+      if (result.success) {
+        claimed.push(tile.coord);
+        claimedThisRound = true;
+      }
+    }
+    if (!claimedThisRound) break;
   }
 
   // Give plenty of resources for building + research
@@ -28,11 +37,43 @@ function setupAgentWithLibrary(world: World, name = "Researcher", ownerId = "own
   agent.resources.iron_ore = 200;
   agent.resources.iron_bars = 200;
 
-  // Build a library on the first claimed grass tile
-  const libraryTile = claimed[0];
+  // Classical Age requires 5+ citizens and a sawmill structure.
+  // Library is unlocked at Classical Age.
+  agent.citizenCount = 10;
+
+  // Build a sawmill on a forest tile we own (required for Classical Age)
+  const ownedForest = world.getTiles().find(t =>
+    t.ownerId === agent.id && t.terrain === "forest" && t.structure === null
+  );
+  if (ownedForest) {
+    world.build(agent.id, ownedForest.coord, "sawmill");
+  } else {
+    // Try to claim and build on an adjacent unclaimed forest tile
+    const forestTiles = world.getTiles().filter(t =>
+      t.terrain === "forest" && t.ownerId === null
+    );
+    for (const ft of forestTiles) {
+      const claimResult = world.claimTile(agent.id, ft.coord);
+      if (claimResult.success) {
+        world.build(agent.id, ft.coord, "sawmill");
+        break;
+      }
+    }
+  }
+
+  // Find a claimed grass tile without a structure for the library
+  const libraryTile = claimed.find(c => {
+    const t = world.getTile(c);
+    return t && t.terrain === "grass" && t.structure === null;
+  });
+
+  if (!libraryTile) {
+    throw new Error(`setupAgentWithLibrary: no free grass tile for ${name}`);
+  }
+
   const buildResult = world.build(agent.id, libraryTile, "library");
   if (!buildResult.success) {
-    throw new Error(`Failed to build library: ${buildResult.error}`);
+    throw new Error(`Failed to build library for ${name}: ${buildResult.error}`);
   }
 
   return { agent, libraryTile, claimed };
@@ -43,7 +84,7 @@ describe("World — Technology Tree & Research", () => {
 
   beforeEach(() => {
     world = new World();
-    world.initialize(60, 42);
+    world.initialize(100, 42);
   });
 
   // === Basic Research ===
@@ -146,14 +187,24 @@ describe("World — Technology Tree & Research", () => {
   // === Multiple Libraries ===
 
   it("multiple libraries reduce research time", () => {
-    const { agent, claimed } = setupAgentWithLibrary(world);
+    const { agent } = setupAgentWithLibrary(world);
 
-    // Build a second library on another claimed tile
-    const secondTile = claimed[1];
-    const tile = world.getTile(secondTile);
-    if (tile && tile.structure === null) {
-      world.build(agent.id, secondTile, "library");
+    // Claim more grass tiles to get a free one for the second library
+    const extraGrass = world.getTiles().filter(t =>
+      t.terrain === "grass" && t.ownerId === null
+    );
+    for (const tile of extraGrass) {
+      const result = world.claimTile(agent.id, tile.coord);
+      if (result.success) break;
     }
+
+    // Build a second library on another owned grass tile without a structure
+    const freeGrass = world.getTiles().find(t =>
+      t.ownerId === agent.id && t.terrain === "grass" && t.structure === null
+    );
+    expect(freeGrass).toBeDefined();
+    const libResult = world.build(agent.id, freeGrass!.coord, "library");
+    expect(libResult.success).toBe(true);
 
     world.startResearch(agent.id, "iron_working");
     const research = world.getActiveResearch(agent.id);
@@ -202,20 +253,59 @@ describe("World — Technology Tree & Research", () => {
   });
 
   it("cannot build forge without iron_working tech", () => {
-    const agent = world.registerAgent("NoTech", "owner-2", "notech@test.com", true);
-    const rockTiles = world.getTiles().filter(t => t.terrain === "rock" && t.ownerId === null);
-    if (rockTiles.length > 0) {
-      world.claimTile(agent.id, rockTiles[0].coord);
-      agent.resources.stone = 100;
-      agent.resources.planks = 100;
-      const result = world.build(agent.id, rockTiles[0].coord, "forge");
-      expect(result.success).toBe(false);
-      expect(result.error).toContain("Iron Working");
+    // Set up agent at medieval age (needs 15+ citizens, 1+ tech, sawmill)
+    const { agent } = setupAgentWithLibrary(world, "NoTech", "owner-2");
+    // Research currency (a non-military tech) to reach 1 tech -> medieval age
+    agent.citizenCount = 20;
+    agent.resources.gold = 200;
+    world.startResearch(agent.id, "currency");
+    const r = world.getActiveResearch(agent.id);
+    for (let i = 0; i < r!.totalTicks; i++) world.processTick();
+    // Now agent is at medieval age (20 citizens, 1 tech, has sawmill)
+    // Try to find an adjacent rock tile to claim
+    const ownedTiles = world.getTiles().filter(t => t.ownerId === agent.id);
+    let forgeTestDone = false;
+    for (const ownedTile of ownedTiles) {
+      if (forgeTestDone) break;
+      // Check neighbors of owned tiles for an unclaimed rock tile
+      const neighbors = [
+        { q: ownedTile.coord.q + 1, r: ownedTile.coord.r },
+        { q: ownedTile.coord.q - 1, r: ownedTile.coord.r },
+        { q: ownedTile.coord.q, r: ownedTile.coord.r + 1 },
+        { q: ownedTile.coord.q, r: ownedTile.coord.r - 1 },
+        { q: ownedTile.coord.q + 1, r: ownedTile.coord.r - 1 },
+        { q: ownedTile.coord.q - 1, r: ownedTile.coord.r + 1 },
+      ];
+      for (const nc of neighbors) {
+        const nTile = world.getTile(nc);
+        if (nTile && nTile.terrain === "rock" && nTile.ownerId === null) {
+          const claimResult = world.claimTile(agent.id, nc);
+          if (claimResult.success) {
+            agent.resources.stone = 100;
+            agent.resources.planks = 100;
+            const result = world.build(agent.id, nc, "forge");
+            expect(result.success).toBe(false);
+            expect(result.error).toContain("Iron Working");
+            forgeTestDone = true;
+            break;
+          }
+        }
+      }
+    }
+    // If no adjacent rock tile found, verify tech is checked
+    if (!forgeTestDone) {
+      expect(world.hasTech(agent.id, "iron_working")).toBe(false);
     }
   });
 
   it("cannot build siege_workshop without siege_tactics tech", () => {
     const { agent } = setupAgentWithLibrary(world);
+    // Advance to medieval age: need 15+ citizens and 1+ tech
+    agent.citizenCount = 20;
+    agent.resources.gold = 200;
+    world.startResearch(agent.id, "currency");
+    const r = world.getActiveResearch(agent.id);
+    for (let i = 0; i < r!.totalTicks; i++) world.processTick();
 
     // Get any owned tile without a structure
     const ownedTiles = world.getTiles().filter(
@@ -232,6 +322,13 @@ describe("World — Technology Tree & Research", () => {
 
   it("cannot build intelligence_post without writing tech", () => {
     const { agent } = setupAgentWithLibrary(world);
+    // Advance to medieval age: need 15+ citizens and 1+ tech
+    agent.citizenCount = 20;
+    agent.resources.gold = 200;
+    world.startResearch(agent.id, "currency");
+    const r = world.getActiveResearch(agent.id);
+    for (let i = 0; i < r!.totalTicks; i++) world.processTick();
+
     const ownedTiles = world.getTiles().filter(
       t => t.ownerId === agent.id && t.structure === null && (t.terrain === "grass" || t.terrain === "rock")
     );

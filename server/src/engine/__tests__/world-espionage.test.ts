@@ -34,7 +34,17 @@ function setupSpyAgent(
   agent.resources.iron_ore = 500;
   agent.resources.iron_bars = 500;
 
-  // Build a library on the first tile
+  // Classical Age requires 5+ citizens and a sawmill
+  agent.citizenCount = 20;
+
+  // Build a sawmill on a forest tile (required for Classical Age)
+  const forestTiles = world.getTiles().filter(t => t.terrain === "forest" && t.ownerId === null);
+  if (forestTiles.length > 0) {
+    world.claimTile(agent.id, forestTiles[0].coord);
+    world.build(agent.id, forestTiles[0].coord, "sawmill");
+  }
+
+  // Build a library on the first tile (unlocked at Classical Age)
   const libraryTile = claimed[0];
   world.build(agent.id, libraryTile, "library");
 

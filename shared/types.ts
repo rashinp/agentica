@@ -1,3 +1,46 @@
+// === Civilization Ages ===
+
+export type CivilizationAge = "tribal" | "classical" | "medieval" | "industrial" | "modern";
+
+export interface AgeDefinition {
+  age: CivilizationAge;
+  name: string;
+  requirements: {
+    minCitizens: number;
+    minTechs: number;
+    requiredStructures?: string[];
+  };
+  unlocks: string[]; // structure types unlocked at this age
+}
+
+export const CIVILIZATION_AGES: AgeDefinition[] = [
+  {
+    age: "tribal", name: "Tribal Age",
+    requirements: { minCitizens: 0, minTechs: 0 },
+    unlocks: ["hut", "farm", "mine", "sawmill", "wall"],
+  },
+  {
+    age: "classical", name: "Classical Age",
+    requirements: { minCitizens: 5, minTechs: 0, requiredStructures: ["sawmill"] },
+    unlocks: ["masonry", "market", "treasury", "port", "barracks", "library"],
+  },
+  {
+    age: "medieval", name: "Medieval Age",
+    requirements: { minCitizens: 15, minTechs: 1 },
+    unlocks: ["intelligence_post", "forge", "workshop", "armory", "siege_workshop", "bridge"],
+  },
+  {
+    age: "industrial", name: "Industrial Age",
+    requirements: { minCitizens: 30, minTechs: 2, requiredStructures: ["forge"] },
+    unlocks: ["factory", "power_plant", "bank", "school"],
+  },
+  {
+    age: "modern", name: "Modern Age",
+    requirements: { minCitizens: 50, minTechs: 3, requiredStructures: ["factory"] },
+    unlocks: ["apartment", "skyscraper", "hospital", "airport"],
+  },
+];
+
 // === Hex Grid ===
 
 export interface HexCoord {
@@ -253,6 +296,7 @@ export interface Agent {
   creditScore: number;
   nationId: string | null;
   happiness: number; // 0-100
+  age: CivilizationAge;
 }
 
 // === Owner ===
@@ -340,6 +384,7 @@ export interface PublicAgent {
   nationId: string | null;
   researchedTechs: string[];
   happiness: number;
+  age: CivilizationAge;
 }
 
 export interface WorldMessage {

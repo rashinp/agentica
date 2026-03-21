@@ -30,7 +30,17 @@ function setupBankingAgent(
   agent.resources.iron_ore = 5000;
   agent.resources.iron_bars = 5000;
 
-  // Build library
+  // Classical Age requires 5+ citizens and a sawmill
+  agent.citizenCount = 20;
+
+  // Build a sawmill on a forest tile (required for Classical Age)
+  const forestTiles = world.getTiles().filter(t => t.terrain === "forest" && t.ownerId === null);
+  if (forestTiles.length > 0) {
+    world.claimTile(agent.id, forestTiles[0].coord);
+    world.build(agent.id, forestTiles[0].coord, "sawmill");
+  }
+
+  // Build library (unlocked at Classical Age)
   world.build(agent.id, claimed[0], "library");
 
   // Research Currency (Economic T1)
