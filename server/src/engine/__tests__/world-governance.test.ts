@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { World } from "../world";
+import { hexNeighbors } from "../hex";
+import type { HexCoord } from "@agentica/shared";
 
 /**
  * Helper: register an agent, claim tiles, give resources, build library,
@@ -12,19 +14,11 @@ function setupNationAgent(
   ownerId = "owner-nation",
 ) {
   const agent = world.registerAgent(name, ownerId, `${name}@test.com`, true);
-  const grassTiles = world
-    .getTiles()
-    .filter((t) => t.terrain === "grass" && t.ownerId === null);
 
-  // Claim 5 adjacent grass tiles
-  const claimed: { q: number; r: number }[] = [];
-  for (const tile of grassTiles) {
-    if (claimed.length >= 5) break;
-    const result = world.claimTile(agent.id, tile.coord);
-    if (result.success) claimed.push(tile.coord);
-  }
+  // Classical Age requires 5+ citizens and a sawmill
+  agent.citizenCount = 20;
 
-  // Give plenty of resources
+  // Give resources upfront so tile claims and builds don't fail
   agent.resources.food = 5000;
   agent.resources.wood = 5000;
   agent.resources.stone = 5000;
@@ -34,17 +28,48 @@ function setupNationAgent(
   agent.resources.iron_ore = 5000;
   agent.resources.iron_bars = 5000;
 
-  // Classical Age requires 5+ citizens and a sawmill
-  agent.citizenCount = 20;
-
-  // Build a sawmill on a forest tile (required for Classical Age)
-  const forestTiles = world.getTiles().filter(t => t.terrain === "forest" && t.ownerId === null);
-  if (forestTiles.length > 0) {
-    world.claimTile(agent.id, forestTiles[0].coord);
-    world.build(agent.id, forestTiles[0].coord, "sawmill");
+  // BFS-style claiming: claim adjacent grass tiles
+  const firstGrass = world.getTiles().find(t => t.terrain === "grass" && t.ownerId === null);
+  const allClaimed: HexCoord[] = [];
+  if (firstGrass) {
+    world.claimTile(agent.id, firstGrass.coord);
+    allClaimed.push(firstGrass.coord);
+  }
+  let frontier = [...allClaimed];
+  while (allClaimed.length < 6 && frontier.length > 0) {
+    const nextFrontier: HexCoord[] = [];
+    for (const coord of frontier) {
+      if (allClaimed.length >= 6) break;
+      for (const n of hexNeighbors(coord)) {
+        if (allClaimed.length >= 6) break;
+        const tile = world.getTile(n);
+        if (tile && tile.terrain === "grass" && tile.ownerId === null) {
+          const result = world.claimTile(agent.id, n);
+          if (result.success) {
+            allClaimed.push(n);
+            nextFrontier.push(n);
+          }
+        }
+      }
+    }
+    frontier = nextFrontier;
   }
 
-  // Build a library on the first tile (unlocked at Classical Age)
+  // Build sawmill on first tile, use remaining for test
+  world.build(agent.id, allClaimed[0], "sawmill");
+  const claimed = allClaimed.slice(1);
+
+  // Reset resources after claims/builds
+  agent.resources.food = 5000;
+  agent.resources.wood = 5000;
+  agent.resources.stone = 5000;
+  agent.resources.planks = 5000;
+  agent.resources.bricks = 5000;
+  agent.resources.gold = 5000;
+  agent.resources.iron_ore = 5000;
+  agent.resources.iron_bars = 5000;
+
+  // Build a library on the first available tile (unlocked at Classical Age)
   world.build(agent.id, claimed[0], "library");
 
   // Research Writing tech
@@ -53,11 +78,16 @@ function setupNationAgent(
   for (let i = 0; i < research!.totalTicks; i++) world.processTick();
 
   // Research Currency tech
+  agent.resources.gold = 5000;
+  agent.resources.planks = 5000;
   world.startResearch(agent.id, "currency");
   research = world.getActiveResearch(agent.id);
   for (let i = 0; i < research!.totalTicks; i++) world.processTick();
 
   // Research Law tech (requires Writing + Currency)
+  agent.resources.gold = 5000;
+  agent.resources.planks = 5000;
+  agent.resources.bricks = 5000;
   world.startResearch(agent.id, "law");
   research = world.getActiveResearch(agent.id);
   for (let i = 0; i < research!.totalTicks; i++) world.processTick();

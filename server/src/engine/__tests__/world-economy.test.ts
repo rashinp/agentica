@@ -16,15 +16,46 @@ describe("World Economy", () => {
    */
   function setupAgentWithMarket(name: string, ownerSuffix: string) {
     const agent = world.registerAgent(name, `owner-${ownerSuffix}`, `${name}@test.com`, true);
-    agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 50 };
 
-    // Find a grass tile and claim it
-    const grassTile = world.getTiles().find(t => t.terrain === "grass" && t.ownerId === null);
-    world.claimTile(agent.id, grassTile!.coord);
+    // Promote to Classical Age (market requires Classical Age)
+    agent.citizenCount = 20;
 
-    // Build market (cost: wood 10, stone 10, planks 5)
-    world.build(agent.id, grassTile!.coord, "market");
-    return { agent, marketCoord: grassTile!.coord };
+    // Claim several adjacent tiles: start with a grass tile, then find adjacent forest + grass
+    const grassTiles = world.getTiles().filter(t => t.terrain === "grass" && t.ownerId === null);
+    const claimed: { q: number; r: number }[] = [];
+    for (const tile of grassTiles) {
+      if (claimed.length >= 3) break;
+      const result = world.claimTile(agent.id, tile.coord);
+      if (result.success) claimed.push(tile.coord);
+    }
+
+    // Give resources after claiming (so claim costs are already paid)
+    agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 50, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
+
+    // Build sawmill on a forest tile adjacent to owned territory
+    const ownedTiles = world.getTiles().filter(t => t.ownerId === agent.id);
+    let sawmillBuilt = false;
+    for (const ot of ownedTiles) {
+      if (sawmillBuilt) break;
+      const forestTile = world.getTiles().find(t =>
+        t.terrain === "forest" && t.ownerId === null &&
+        Math.abs(t.coord.q - ot.coord.q) <= 1 && Math.abs(t.coord.r - ot.coord.r) <= 1 &&
+        Math.abs(t.coord.q + t.coord.r - ot.coord.q - ot.coord.r) <= 1
+      );
+      if (forestTile) {
+        world.claimTile(agent.id, forestTile.coord);
+        agent.resources.wood += 20; // extra to cover sawmill cost
+        world.build(agent.id, forestTile.coord, "sawmill");
+        sawmillBuilt = true;
+      }
+    }
+
+    // Reset resources again after sawmill build
+    agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 50, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
+
+    // Build market on first claimed grass tile
+    const marketResult = world.build(agent.id, claimed[0], "market");
+    return { agent, marketCoord: claimed[0] };
   }
 
   // === listTrade ===

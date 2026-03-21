@@ -16,13 +16,31 @@ describe("World Military", () => {
     const agent = world.registerAgent(name, `owner-${ownerSuffix}`, `${name}@test.com`, true);
     agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 0, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
 
-    // Find a grass tile and claim it
-    const grassTile = world.getTiles().find(t => t.terrain === "grass" && t.ownerId === null);
-    world.claimTile(agent.id, grassTile!.coord);
+    // Promote to Classical Age for barracks
+    agent.citizenCount = 20;
+
+    // Claim first grass tile for sawmill
+    const sawmillTile = world.getTiles().find(t => t.terrain === "grass" && t.ownerId === null);
+    world.claimTile(agent.id, sawmillTile!.coord);
+    world.build(agent.id, sawmillTile!.coord, "sawmill");
+
+    // Find adjacent grass tile for barracks
+    let barracksCoord: HexCoord | null = null;
+    for (const n of hexNeighbors(sawmillTile!.coord)) {
+      const tile = world.getTile(n);
+      if (tile && tile.terrain === "grass" && tile.ownerId === null) {
+        world.claimTile(agent.id, n);
+        barracksCoord = n;
+        break;
+      }
+    }
+
+    // Reset resources after claim costs
+    agent.resources = { food: 200, wood: 200, stone: 200, planks: 100, bricks: 100, gold: 0, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
 
     // Build barracks
-    world.build(agent.id, grassTile!.coord, "barracks");
-    return { agent, barracksCoord: grassTile!.coord };
+    world.build(agent.id, barracksCoord!, "barracks");
+    return { agent, barracksCoord: barracksCoord! };
   }
 
   /** Helper: claim an adjacent tile for the agent. */

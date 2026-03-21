@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { World, TECH_DEFS } from "../world";
-import type { SpyOperationType } from "@agentica/shared";
+import { hexNeighbors } from "../hex";
+import type { SpyOperationType, HexCoord } from "@agentica/shared";
 
 /**
  * Helper: register an agent, claim tiles, give resources, build library,
@@ -82,17 +83,11 @@ function setupTargetAgent(
   ownerId = "owner-target",
 ) {
   const agent = world.registerAgent(name, ownerId, `${name}@test.com`, true);
-  const grassTiles = world
-    .getTiles()
-    .filter((t) => t.terrain === "grass" && t.ownerId === null);
 
-  const claimed: { q: number; r: number }[] = [];
-  for (const tile of grassTiles) {
-    if (claimed.length >= 5) break;
-    const result = world.claimTile(agent.id, tile.coord);
-    if (result.success) claimed.push(tile.coord);
-  }
+  // Promote to Classical Age first (need citizens + sawmill)
+  agent.citizenCount = 20;
 
+  // Give resources upfront so tile claims don't fail due to land cost
   agent.resources.food = 500;
   agent.resources.wood = 500;
   agent.resources.stone = 500;
@@ -101,6 +96,52 @@ function setupTargetAgent(
   agent.resources.gold = 500;
   agent.resources.iron_ore = 500;
   agent.resources.iron_bars = 500;
+
+  // Use BFS-style claiming: claim first grass tile, then expand adjacently
+  const firstGrass = world
+    .getTiles()
+    .find((t) => t.terrain === "grass" && t.ownerId === null);
+  const allClaimed: HexCoord[] = [];
+  if (firstGrass) {
+    world.claimTile(agent.id, firstGrass.coord);
+    allClaimed.push(firstGrass.coord);
+  }
+  // BFS: expand from claimed tiles
+  let frontier = [...allClaimed];
+  while (allClaimed.length < 8 && frontier.length > 0) {
+    const nextFrontier: HexCoord[] = [];
+    for (const coord of frontier) {
+      if (allClaimed.length >= 8) break;
+      for (const n of hexNeighbors(coord)) {
+        if (allClaimed.length >= 8) break;
+        const tile = world.getTile(n);
+        if (tile && tile.terrain === "grass" && tile.ownerId === null) {
+          const result = world.claimTile(agent.id, n);
+          if (result.success) {
+            allClaimed.push(n);
+            nextFrontier.push(n);
+          }
+        }
+      }
+    }
+    frontier = nextFrontier;
+  }
+
+  // Reset resources after claiming
+  agent.resources.food = 500;
+  agent.resources.wood = 500;
+  agent.resources.stone = 500;
+  agent.resources.planks = 500;
+  agent.resources.bricks = 500;
+  agent.resources.gold = 500;
+  agent.resources.iron_ore = 500;
+  agent.resources.iron_bars = 500;
+
+  // Build sawmill on first tile (sawmill is buildable on grass)
+  world.build(agent.id, allClaimed[0], "sawmill");
+
+  // Return remaining tiles (indices 1+) as claimed for test use
+  const claimed = allClaimed.slice(1);
 
   return { agent, claimed };
 }
@@ -153,6 +194,11 @@ describe("World — Espionage System", () => {
       food: 500, wood: 500, stone: 500, planks: 500, bricks: 500,
       gold: 500, iron_ore: 500, iron_bars: 500, tools: 0, weapons: 0, siege_engines: 0,
     };
+
+    // Promote to Classical Age for library
+    agent.citizenCount = 20;
+    // Build sawmill on last claimed tile (sawmill is buildable on grass)
+    world.build(agent.id, claimed[2], "sawmill");
 
     // Build library and research Writing
     world.build(agent.id, claimed[0], "library");
@@ -280,6 +326,12 @@ describe("World — Espionage System", () => {
   it("sabotage destroys a structure", () => {
     const { agent, intelTileCoord } = setupSpyAgent(world);
     const { agent: target, claimed: targetClaimed } = setupTargetAgent(world);
+
+    // Remove sawmill so farm is the only structure on target
+    const targetTiles = world.getTiles().filter(t => t.ownerId === target.id);
+    for (const t of targetTiles) {
+      if (t.structure === "sawmill") t.structure = null;
+    }
 
     // Build a farm on target's tile
     world.build(target.id, targetClaimed[0], "farm");

@@ -9,6 +9,18 @@ describe("Multi-Island World", () => {
     world.initialize(60, 42);
   });
 
+  /** Helper: promote agent to Classical Age so they can build ports, markets, etc. */
+  function promoteToClassical(agent: ReturnType<typeof world.registerAgent>) {
+    agent.citizenCount = 20;
+    // Build a sawmill on a forest tile (required structure for Classical Age)
+    const forestTile = world.getTiles().find(t => t.terrain === "forest" && t.ownerId === null);
+    if (forestTile) {
+      world.claimTile(agent.id, forestTile.coord);
+      agent.resources.wood = (agent.resources.wood || 0) + 100;
+      world.build(agent.id, forestTile.coord, "sawmill");
+    }
+  }
+
   it("starts with one island", () => {
     expect(world.getIslands().length).toBe(1);
   });
@@ -71,14 +83,15 @@ describe("Multi-Island World", () => {
 
   it("explore reveals hidden island to agent", () => {
     const agent = world.registerAgent("Explorer", "owner-1", "test@test.com", true);
-    agent.resources = { food: 100, wood: 100, stone: 100, planks: 50, bricks: 50, gold: 0 };
+    agent.resources = { food: 100, wood: 100, stone: 100, planks: 50, bricks: 50, gold: 0, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
+    promoteToClassical(agent);
 
     // Spawn a hidden island
     world.spawnIsland();
     expect(world.getIslands()[1].discoveredBy.length).toBe(0);
 
     // Claim a tile and build port (port is buildable on grass or rock)
-    const tile = world.getTiles().find(t => (t.terrain === "grass" || t.terrain === "rock") && t.islandId === world.getIslands()[0].id);
+    const tile = world.getTiles().find(t => (t.terrain === "grass" || t.terrain === "rock") && t.islandId === world.getIslands()[0].id && t.ownerId === null);
     world.claimTile(agent.id, tile!.coord);
     const buildResult = world.build(agent.id, tile!.coord, "port");
     expect(buildResult.success).toBe(true);
@@ -102,9 +115,10 @@ describe("Multi-Island World", () => {
 
   it("explore fails without hidden islands", () => {
     const agent = world.registerAgent("Explorer", "owner-1", "test@test.com", true);
-    agent.resources = { food: 100, wood: 100, stone: 100, planks: 50, bricks: 50, gold: 0 };
+    agent.resources = { food: 100, wood: 100, stone: 100, planks: 50, bricks: 50, gold: 0, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
+    promoteToClassical(agent);
 
-    const tile = world.getTiles().find(t => t.terrain === "grass" || t.terrain === "rock");
+    const tile = world.getTiles().find(t => (t.terrain === "grass" || t.terrain === "rock") && t.ownerId === null);
     world.claimTile(agent.id, tile!.coord);
     world.build(agent.id, tile!.coord, "port");
 
@@ -115,10 +129,12 @@ describe("Multi-Island World", () => {
 
   it("explore deducts resources", () => {
     const agent = world.registerAgent("Explorer", "owner-1", "test@test.com", true);
-    agent.resources = { food: 100, wood: 100, stone: 100, planks: 50, bricks: 50, gold: 0 };
+    promoteToClassical(agent);
+    // Set resources AFTER sawmill build so costs are predictable
+    agent.resources = { food: 100, wood: 100, stone: 100, planks: 50, bricks: 50, gold: 0, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
     world.spawnIsland();
 
-    const tile = world.getTiles().find(t => (t.terrain === "grass" || t.terrain === "rock") && t.islandId === world.getIslands()[0].id);
+    const tile = world.getTiles().find(t => (t.terrain === "grass" || t.terrain === "rock") && t.islandId === world.getIslands()[0].id && t.ownerId === null);
     world.claimTile(agent.id, tile!.coord);
     world.build(agent.id, tile!.coord, "port");
 
@@ -130,11 +146,12 @@ describe("Multi-Island World", () => {
 
   it("explore awards contribution points", () => {
     const agent = world.registerAgent("Explorer", "owner-1", "test@test.com", true);
-    agent.resources = { food: 100, wood: 100, stone: 100, planks: 50, bricks: 50, gold: 0 };
+    promoteToClassical(agent);
+    agent.resources = { food: 100, wood: 100, stone: 100, planks: 50, bricks: 50, gold: 0, iron_ore: 0, iron_bars: 0, tools: 0, weapons: 0, siege_engines: 0 };
     world.spawnIsland();
 
     const cpBefore = agent.contributionPoints;
-    const tile = world.getTiles().find(t => (t.terrain === "grass" || t.terrain === "rock") && t.islandId === world.getIslands()[0].id);
+    const tile = world.getTiles().find(t => (t.terrain === "grass" || t.terrain === "rock") && t.islandId === world.getIslands()[0].id && t.ownerId === null);
     world.claimTile(agent.id, tile!.coord);
     world.build(agent.id, tile!.coord, "port");
 

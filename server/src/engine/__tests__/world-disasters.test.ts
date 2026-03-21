@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { World } from "../world";
 import { hexNeighbors } from "../hex";
+import type { HexCoord } from "@agentica/shared";
 
 describe("World Disasters", () => {
   let world: World;
@@ -66,10 +67,25 @@ describe("World Disasters", () => {
   it("storm reduces troops on affected tiles", () => {
     const agent = setupAgent("General");
 
-    // Claim tile, build barracks, train troops
-    const grassTile = world.getTiles().find(t => t.terrain === "grass" && t.ownerId === null);
-    world.claimTile(agent.id, grassTile!.coord);
-    world.build(agent.id, grassTile!.coord, "barracks");
+    // Promote to Classical Age for barracks
+    agent.citizenCount = 20;
+    // Claim two adjacent grass tiles: one for sawmill, one for barracks
+    const firstGrass = world.getTiles().find(t => t.terrain === "grass" && t.ownerId === null);
+    world.claimTile(agent.id, firstGrass!.coord);
+    world.build(agent.id, firstGrass!.coord, "sawmill");
+
+    // Find adjacent grass tile for barracks
+    let barracksCoord: HexCoord | null = null;
+    for (const n of hexNeighbors(firstGrass!.coord)) {
+      const tile = world.getTile(n);
+      if (tile && tile.terrain === "grass" && tile.ownerId === null) {
+        world.claimTile(agent.id, n);
+        barracksCoord = n;
+        break;
+      }
+    }
+    const grassTile = world.getTile(barracksCoord!)!;
+    world.build(agent.id, barracksCoord!, "barracks");
     world.trainTroops(agent.id, grassTile!.coord);
     world.trainTroops(agent.id, grassTile!.coord);
     world.trainTroops(agent.id, grassTile!.coord);

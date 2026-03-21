@@ -15,16 +15,10 @@ function setupAgentWithTech(
 ) {
   const agent = world.registerAgent(name, ownerId, `${name}@test.com`, true);
 
-  // Find several grass tiles and claim them
-  const grassTiles = world.getTiles().filter(t => t.terrain === "grass" && t.ownerId === null);
-  const claimed: HexCoord[] = [];
-  for (const tile of grassTiles) {
-    if (claimed.length >= 6) break;
-    const result = world.claimTile(agent.id, tile.coord);
-    if (result.success) claimed.push(tile.coord);
-  }
+  // Promote to Classical/Medieval Age
+  agent.citizenCount = 20;
 
-  // Give plenty of resources
+  // Give resources upfront so tile claims don't fail
   agent.resources.food = 5000;
   agent.resources.wood = 5000;
   agent.resources.stone = 5000;
@@ -37,7 +31,48 @@ function setupAgentWithTech(
   agent.resources.weapons = 0;
   agent.resources.siege_engines = 0;
 
-  // Build library on first claimed tile for research
+  // BFS claim adjacent grass tiles
+  const firstGrass = world.getTiles().find(t => t.terrain === "grass" && t.ownerId === null);
+  const allClaimed: HexCoord[] = [];
+  if (firstGrass) {
+    world.claimTile(agent.id, firstGrass.coord);
+    allClaimed.push(firstGrass.coord);
+  }
+  let frontier = [...allClaimed];
+  while (allClaimed.length < 8 && frontier.length > 0) {
+    const nextFrontier: HexCoord[] = [];
+    for (const coord of frontier) {
+      if (allClaimed.length >= 8) break;
+      for (const n of hexNeighbors(coord)) {
+        if (allClaimed.length >= 8) break;
+        const tile = world.getTile(n);
+        if (tile && tile.terrain === "grass" && tile.ownerId === null) {
+          const result = world.claimTile(agent.id, n);
+          if (result.success) {
+            allClaimed.push(n);
+            nextFrontier.push(n);
+          }
+        }
+      }
+    }
+    frontier = nextFrontier;
+  }
+
+  // Build sawmill on first tile, remaining for test use
+  world.build(agent.id, allClaimed[0], "sawmill");
+  const claimed = allClaimed.slice(1);
+
+  // Reset resources
+  agent.resources.food = 5000;
+  agent.resources.wood = 5000;
+  agent.resources.stone = 5000;
+  agent.resources.planks = 5000;
+  agent.resources.bricks = 5000;
+  agent.resources.gold = 5000;
+  agent.resources.iron_ore = 5000;
+  agent.resources.iron_bars = 5000;
+
+  // Build library on first available claimed tile for research
   world.build(agent.id, claimed[0], "library");
 
   // Research requested techs instantly by starting and fast-forwarding
