@@ -12,7 +12,6 @@ import {
   DamageIndicator,
   ResourceGatherAnimation,
   DisasterEffects,
-  TerritoryLabels,
 } from "./Animations";
 
 const HEX_SIZE = 1;
@@ -150,7 +149,6 @@ export function Island({ worldState, onSelectTile }: IslandProps) {
       <DamageIndicator worldState={worldState} />
       <ResourceGatherAnimation worldState={worldState} />
       <DisasterEffects worldState={worldState} />
-      <TerritoryLabels worldState={worldState} />
     </group>
   );
 }

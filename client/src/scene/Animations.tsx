@@ -396,18 +396,53 @@ function WalkingCitizen({
 }) {
   const groupRef = useRef<Group>(null);
   const surfaceY = center[1] + elevation * HEX_HEIGHT_UNIT + 0.03;
-  const radius = 0.2 + index * 0.08;
-  const speed = 0.6 + index * 0.3;
+
+  // Random walk parameters — seeded by index for determinism
+  const walkState = useRef({
+    x: center[0] + (Math.sin(index * 7.3) * 0.3),
+    z: center[2] + (Math.cos(index * 4.1) * 0.3),
+    targetX: center[0],
+    targetZ: center[2],
+    speed: 0.003 + (index % 3) * 0.001,
+    pauseUntil: 0,
+    facing: 0,
+  });
 
   useFrame(({ clock }) => {
-    if (groupRef.current) {
-      const t = clock.getElapsedTime() * speed + index * Math.PI;
-      groupRef.current.position.x = center[0] + Math.cos(t) * radius;
-      groupRef.current.position.y = surfaceY;
-      groupRef.current.position.z = center[2] + Math.sin(t) * radius;
-      // Face direction of movement
-      groupRef.current.rotation.y = -t + Math.PI / 2;
+    if (!groupRef.current) return;
+    const t = clock.getElapsedTime();
+    const ws = walkState.current;
+
+    // Pause occasionally (citizen stops to look around)
+    if (t < ws.pauseUntil) {
+      groupRef.current.position.set(ws.x, surfaceY, ws.z);
+      return;
     }
+
+    // Pick new random target within hex radius when close to current target
+    const dx = ws.targetX - ws.x;
+    const dz = ws.targetZ - ws.z;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+
+    if (dist < 0.03) {
+      // Arrived — pick new random target within tile
+      const angle = Math.random() * Math.PI * 2;
+      const r = 0.1 + Math.random() * 0.45;
+      ws.targetX = center[0] + Math.cos(angle) * r;
+      ws.targetZ = center[2] + Math.sin(angle) * r;
+      // 30% chance to pause for 1-3 seconds
+      if (Math.random() < 0.3) {
+        ws.pauseUntil = t + 1 + Math.random() * 2;
+      }
+    } else {
+      // Walk toward target
+      ws.x += (dx / dist) * ws.speed;
+      ws.z += (dz / dist) * ws.speed;
+      ws.facing = Math.atan2(dx, dz);
+    }
+
+    groupRef.current.position.set(ws.x, surfaceY, ws.z);
+    groupRef.current.rotation.y = ws.facing;
   });
 
   // Lighten color
