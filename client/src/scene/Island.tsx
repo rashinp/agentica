@@ -74,6 +74,7 @@ function FogTile({ tile }: { tile: Tile }) {
 
 export function Island({ worldState, onSelectTile }: IslandProps) {
   const agentColors = new Map(worldState.agents.map((a) => [a.id, a.color]));
+  const agentAges = new Map(worldState.agents.map((a) => [a.id, (a as any).age || "tribal"]));
 
   // Build island lookup: islandId → Island
   const islandMap = useMemo(() => {
@@ -129,6 +130,7 @@ export function Island({ worldState, onSelectTile }: IslandProps) {
                 r={tile.coord.r}
                 elevation={tile.elevation}
                 color={tile.ownerId ? agentColors.get(tile.ownerId) ?? "#888" : "#888"}
+                age={tile.ownerId ? agentAges.get(tile.ownerId) : undefined}
               />
             )}
           </group>
