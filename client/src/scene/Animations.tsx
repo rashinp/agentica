@@ -853,3 +853,110 @@ export function DisasterEffects({ worldState }: { worldState: WorldState }) {
     </>
   );
 }
+
+// ============================================================
+// TerritoryLabels — floating name labels + age badges over each agent's territory center
+// ============================================================
+
+export function TerritoryLabels({ worldState }: { worldState: WorldState }) {
+  const agentTerritories = useMemo(() => {
+    const territories: {
+      name: string;
+      color: string;
+      age: string;
+      centerX: number;
+      centerY: number;
+      centerZ: number;
+      tileCount: number;
+      citizenCount: number;
+    }[] = [];
+
+    const agentMap = new Map(worldState.agents.map(a => [a.id, a]));
+
+    // Group tiles by owner
+    const ownerTiles = new Map<string, typeof worldState.tiles>();
+    for (const tile of worldState.tiles) {
+      if (!tile.ownerId) continue;
+      if (!ownerTiles.has(tile.ownerId)) ownerTiles.set(tile.ownerId, []);
+      ownerTiles.get(tile.ownerId)!.push(tile);
+    }
+
+    for (const [ownerId, tiles] of ownerTiles) {
+      const agent = agentMap.get(ownerId);
+      if (!agent || tiles.length === 0) continue;
+
+      // Calculate center of territory
+      let sumX = 0, sumZ = 0, maxY = -999;
+      for (const t of tiles) {
+        const x = HEX_SIZE * (Math.sqrt(3) * t.coord.q + (Math.sqrt(3) / 2) * t.coord.r);
+        const z = HEX_SIZE * (3 / 2) * t.coord.r;
+        const y = ISLAND_BASE_Y + t.elevation * HEX_HEIGHT_UNIT;
+        sumX += x;
+        sumZ += z;
+        if (y > maxY) maxY = y;
+      }
+
+      territories.push({
+        name: agent.name,
+        color: agent.color,
+        age: (agent as any).age || "tribal",
+        centerX: sumX / tiles.length,
+        centerY: maxY + 0.8,
+        centerZ: sumZ / tiles.length,
+        tileCount: agent.tileCount,
+        citizenCount: agent.citizenCount,
+      });
+    }
+
+    return territories;
+  }, [worldState.agents, worldState.tiles]);
+
+  const ageEmoji: Record<string, string> = {
+    tribal: "🏕",
+    classical: "🏛",
+    medieval: "⚔️",
+    industrial: "🏭",
+    modern: "🏙",
+  };
+
+  return (
+    <>
+      {agentTerritories.map((t) => (
+        <Html
+          key={t.name}
+          position={[t.centerX, t.centerY, t.centerZ]}
+          center
+          style={{ pointerEvents: "none", userSelect: "none" }}
+          zIndexRange={[0, 0]}
+        >
+          <div style={{
+            background: "rgba(0,0,0,0.6)",
+            backdropFilter: "blur(4px)",
+            padding: "3px 8px",
+            borderRadius: 6,
+            border: `1px solid ${t.color}`,
+            textAlign: "center",
+            whiteSpace: "nowrap",
+            transform: "translateY(-50%)",
+          }}>
+            <div style={{
+              color: t.color,
+              fontSize: 11,
+              fontWeight: 700,
+              fontFamily: "'Inter', sans-serif",
+            }}>
+              {t.name}
+            </div>
+            <div style={{
+              color: "#94a3b8",
+              fontSize: 9,
+              fontFamily: "'Inter', sans-serif",
+            }}>
+              {ageEmoji[t.age] || ""} {t.citizenCount}👤 {t.tileCount}▪
+            </div>
+          </div>
+        </Html>
+      ))}
+    </>
+  );
+}
