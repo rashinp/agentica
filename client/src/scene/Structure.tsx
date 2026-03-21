@@ -50,35 +50,40 @@ interface StructureProps {
 function EraHouse({ pos, color, elevation, age }: {
   pos: [number, number, number]; color: string; elevation: number; age: CivilizationAge;
 }) {
+  // All structures must fit within hex radius (~0.8 units wide)
   switch (age) {
     case "modern":
-      // Modern: sleek apartment building
+      // Modern: compact apartment — scaled down to fit hex
       return (
-        <group scale={[0.8, 0.8, 0.8]}>
+        <group scale={[0.5, 0.55, 0.5]}>
           <GameApartment position={pos} />
         </group>
       );
     case "industrial":
-      // Industrial: brick building, taller
+      // Industrial: brick building, taller but same footprint
       return (
-        <group scale={[1.1, 1.2, 1.1]}>
+        <group scale={[0.9, 1.05, 0.9]}>
           <GameHouse position={pos} color="#8d6e63" elevation={elevation} />
         </group>
       );
     case "medieval":
-      // Medieval: timber-frame, slightly larger
+      // Medieval: timber-frame, slightly taller
       return (
-        <group scale={[1.05, 1.1, 1.05]}>
+        <group scale={[0.9, 1.0, 0.9]}>
           <GameHouse position={pos} color="#5d4037" elevation={elevation} />
         </group>
       );
     case "classical":
       // Classical: stone house
-      return <GameHouse position={pos} color="#a1887f" elevation={elevation} />;
+      return (
+        <group scale={[0.85, 0.9, 0.85]}>
+          <GameHouse position={pos} color="#a1887f" elevation={elevation} />
+        </group>
+      );
     default:
       // Tribal: small wooden cottage
       return (
-        <group scale={[0.85, 0.85, 0.85]}>
+        <group scale={[0.75, 0.8, 0.75]}>
           <GameHouse position={pos} color={color} elevation={elevation} />
         </group>
       );
@@ -86,14 +91,16 @@ function EraHouse({ pos, color, elevation, age }: {
 }
 
 /**
- * Era farm — grows in sophistication
+ * Era farm — taller crops but same footprint
  */
 function EraFarm({ pos, elevation, age }: {
   pos: [number, number, number]; elevation: number; age: CivilizationAge;
 }) {
-  const s = age === "modern" ? 1.3 : age === "industrial" ? 1.2 : age === "medieval" ? 1.1 : 1.0;
+  // Scale height only, not width — keep within hex
+  const s = age === "modern" ? 0.9 : age === "industrial" ? 0.9 : age === "medieval" ? 0.85 : 0.8;
+  const h = age === "modern" ? 1.2 : age === "industrial" ? 1.1 : 1.0;
   return (
-    <group scale={[s, s, s]}>
+    <group scale={[s, h, s]}>
       <GameFarm position={pos} elevation={elevation} />
     </group>
   );
@@ -105,23 +112,24 @@ function EraFarm({ pos, elevation, age }: {
 function EraWall({ pos, age }: {
   pos: [number, number, number]; age: CivilizationAge;
 }) {
-  const heightScale = age === "modern" ? 1.8 : age === "industrial" ? 1.5 : age === "medieval" ? 1.3 : age === "classical" ? 1.1 : 1.0;
+  // Walls get taller but not wider — must stay within hex
+  const heightScale = age === "modern" ? 1.5 : age === "industrial" ? 1.3 : age === "medieval" ? 1.15 : 1.0;
   return (
-    <group scale={[1, heightScale, 1]}>
+    <group scale={[0.85, heightScale, 0.85]}>
       <GameWall position={pos} />
     </group>
   );
 }
 
 /**
- * Era barracks — bigger per age
+ * Era barracks — taller per age, same footprint
  */
 function EraBarracks({ pos, elevation, color, age }: {
   pos: [number, number, number]; elevation: number; color: string; age: CivilizationAge;
 }) {
-  const s = age === "modern" ? 1.4 : age === "industrial" ? 1.3 : age === "medieval" ? 1.15 : 1.0;
+  const h = age === "modern" ? 1.2 : age === "industrial" ? 1.15 : age === "medieval" ? 1.05 : 1.0;
   return (
-    <group scale={[s, s, s]}>
+    <group scale={[0.85, h, 0.85]}>
       <GameBarracks position={pos} elevation={elevation} color={color} />
     </group>
   );
