@@ -3,7 +3,7 @@ import { Bvh } from "@react-three/drei";
 import type { WorldState, Tile, Island as IslandType } from "@agentica/shared";
 import { HexTile } from "./HexTile";
 import { Structure } from "./Structure";
-import { InstancedTrees, InstancedGrass } from "./InstancedObjects";
+import { InstancedTrees, InstancedGrass, InstancedBoulders, InstancedFlowers } from "./InstancedObjects";
 import {
   TroopMarkers,
   BattleEffects,
@@ -105,9 +105,11 @@ export function Island({ worldState, onSelectTile }: IslandProps) {
 
   return (
     <group>
-      {/* Instanced rendering for repeated decorations (trees & grass) */}
+      {/* Instanced rendering for repeated decorations — massive draw call reduction */}
       <InstancedTrees tiles={visibleTiles} />
       <InstancedGrass tiles={visibleTiles} />
+      <InstancedBoulders tiles={visibleTiles} />
+      <InstancedFlowers tiles={visibleTiles} />
 
       {/* Render visible tiles with Bvh for automatic frustum culling */}
       <Bvh firstHitOnly>

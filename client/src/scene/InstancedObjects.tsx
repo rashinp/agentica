@@ -62,15 +62,19 @@ export function InstancedTrees({ tiles }: { tiles: Tile[] }) {
     if (!trunkRef.current || !canopyRef.current) return;
 
     treeData.forEach((tree, i) => {
-      // Trunk
+      // Trunk — position at base, scale height
       tempObject.position.set(tree.x, tree.y, tree.z);
       tempObject.scale.set(1, tree.height * 2, 1);
+      tempObject.rotation.set(0, 0, 0);
       tempObject.updateMatrix();
       trunkRef.current!.setMatrixAt(i, tempObject.matrix);
 
-      // Canopy
-      tempObject.position.set(tree.x, tree.y + tree.height * 0.5 + tree.canopyR * 0.3, tree.z);
-      tempObject.scale.set(tree.canopyR * 8, tree.canopyR * 8, tree.canopyR * 8);
+      // Canopy — sphere positioned above trunk, scaled to canopy radius
+      const canopyY = tree.y + tree.height * 0.45 + tree.canopyR;
+      tempObject.position.set(tree.x, canopyY, tree.z);
+      const s = tree.canopyR / 0.15; // normalize: base sphere is 0.15 radius
+      tempObject.scale.set(s, s * 0.85, s); // slightly squished vertically
+      tempObject.rotation.set(0, 0, 0);
       tempObject.updateMatrix();
       canopyRef.current!.setMatrixAt(i, tempObject.matrix);
       tempColor.set(tree.color);
@@ -86,12 +90,14 @@ export function InstancedTrees({ tiles }: { tiles: Tile[] }) {
 
   return (
     <>
+      {/* Trunks — brown cylinders */}
       <instancedMesh ref={trunkRef} args={[undefined, undefined, treeData.length]} castShadow>
         <cylinderGeometry args={[0.04, 0.055, 0.5, 5]} />
         <meshStandardMaterial color="#5d4037" flatShading />
       </instancedMesh>
+      {/* Canopies — green spheres, base radius 0.15, scaled per tree */}
       <instancedMesh ref={canopyRef} args={[undefined, undefined, treeData.length]} castShadow>
-        <sphereGeometry args={[0.015, 6, 5]} />
+        <sphereGeometry args={[0.15, 6, 5]} />
         <meshStandardMaterial color="#4caf50" flatShading vertexColors />
       </instancedMesh>
     </>
@@ -143,6 +149,111 @@ export function InstancedGrass({ tiles }: { tiles: Tile[] }) {
     <instancedMesh ref={meshRef} args={[undefined, undefined, tuftData.length]}>
       <coneGeometry args={[0.03, 0.1, 4]} />
       <meshStandardMaterial color="#7cb342" flatShading />
+    </instancedMesh>
+  );
+}
+
+/**
+ * Renders ALL boulders across ALL rock tiles as a single InstancedMesh.
+ */
+export function InstancedBoulders({ tiles }: { tiles: Tile[] }) {
+  const meshRef = useRef<InstancedMesh>(null);
+
+  const rockTiles = useMemo(() => tiles.filter(t => t.terrain === "rock" && !t.structure), [tiles]);
+
+  const boulderData = useMemo(() => {
+    const data: { x: number; y: number; z: number; sx: number; sy: number; sz: number }[] = [];
+    for (const tile of rockTiles) {
+      const [wx, wy, wz] = hexToWorldPos(tile.coord.q, tile.coord.r, tile.elevation);
+      const count = 2 + Math.floor(seededRandom(tile.coord.q, tile.coord.r, 700) * 3);
+      for (let i = 0; i < count; i++) {
+        const angle = seededRandom(tile.coord.q, tile.coord.r, 710 + i * 5) * Math.PI * 2;
+        const dist = 0.12 + seededRandom(tile.coord.q, tile.coord.r, 711 + i * 5) * 0.5;
+        const baseScale = 0.08 + seededRandom(tile.coord.q, tile.coord.r, 712 + i * 5) * 0.1;
+        data.push({
+          x: wx + Math.cos(angle) * dist,
+          y: wy + baseScale * 0.5,
+          z: wz + Math.sin(angle) * dist,
+          sx: baseScale * (0.8 + seededRandom(tile.coord.q, tile.coord.r, 716 + i * 5) * 0.6),
+          sy: baseScale * (0.7 + seededRandom(tile.coord.q, tile.coord.r, 717 + i * 5) * 0.4),
+          sz: baseScale * (0.8 + seededRandom(tile.coord.q, tile.coord.r, 718 + i * 5) * 0.6),
+        });
+      }
+    }
+    return data;
+  }, [rockTiles]);
+
+  useEffect(() => {
+    if (!meshRef.current) return;
+    boulderData.forEach((b, i) => {
+      tempObject.position.set(b.x, b.y, b.z);
+      tempObject.scale.set(b.sx / 0.1, b.sy / 0.1, b.sz / 0.1);
+      tempObject.rotation.set(0, 0, 0);
+      tempObject.updateMatrix();
+      meshRef.current!.setMatrixAt(i, tempObject.matrix);
+    });
+    meshRef.current.instanceMatrix.needsUpdate = true;
+  }, [boulderData]);
+
+  if (boulderData.length === 0) return null;
+
+  return (
+    <instancedMesh ref={meshRef} args={[undefined, undefined, boulderData.length]} castShadow>
+      <icosahedronGeometry args={[0.1, 0]} />
+      <meshStandardMaterial color="#8d6e63" roughness={0.9} flatShading />
+    </instancedMesh>
+  );
+}
+
+/**
+ * Renders ALL wildflowers across ALL grass tiles as a single InstancedMesh.
+ */
+export function InstancedFlowers({ tiles }: { tiles: Tile[] }) {
+  const meshRef = useRef<InstancedMesh>(null);
+
+  const grassTiles = useMemo(() => tiles.filter(t => t.terrain === "grass" && !t.structure), [tiles]);
+
+  const flowerData = useMemo(() => {
+    const data: { x: number; y: number; z: number; color: string }[] = [];
+    const colors = ["#fdd835", "#ffffff", "#ab47bc", "#f48fb1"];
+    for (const tile of grassTiles) {
+      const [wx, wy, wz] = hexToWorldPos(tile.coord.q, tile.coord.r, tile.elevation);
+      const count = 2 + Math.floor(seededRandom(tile.coord.q, tile.coord.r, 100) * 3);
+      for (let i = 0; i < count; i++) {
+        const angle = seededRandom(tile.coord.q, tile.coord.r, 200 + i * 2) * Math.PI * 2;
+        const dist = 0.15 + seededRandom(tile.coord.q, tile.coord.r, 201 + i * 2) * 0.55;
+        data.push({
+          x: wx + Math.cos(angle) * dist,
+          y: wy + 0.08,
+          z: wz + Math.sin(angle) * dist,
+          color: colors[i % colors.length],
+        });
+      }
+    }
+    return data;
+  }, [grassTiles]);
+
+  useEffect(() => {
+    if (!meshRef.current) return;
+    flowerData.forEach((f, i) => {
+      tempObject.position.set(f.x, f.y, f.z);
+      tempObject.scale.set(1, 1, 1);
+      tempObject.rotation.set(0, 0, 0);
+      tempObject.updateMatrix();
+      meshRef.current!.setMatrixAt(i, tempObject.matrix);
+      tempColor.set(f.color);
+      meshRef.current!.setColorAt(i, tempColor);
+    });
+    meshRef.current.instanceMatrix.needsUpdate = true;
+    if (meshRef.current.instanceColor) meshRef.current.instanceColor.needsUpdate = true;
+  }, [flowerData]);
+
+  if (flowerData.length === 0) return null;
+
+  return (
+    <instancedMesh ref={meshRef} args={[undefined, undefined, flowerData.length]}>
+      <sphereGeometry args={[0.025, 5, 4]} />
+      <meshStandardMaterial color="#fdd835" flatShading vertexColors />
     </instancedMesh>
   );
 }
