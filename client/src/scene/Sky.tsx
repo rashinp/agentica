@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
-import { Sky, SoftShadows } from "@react-three/drei";
+import { Sky, SoftShadows, Clouds as DreiClouds, Cloud } from "@react-three/drei";
 import {
   Mesh,
   MeshStandardMaterial,
@@ -146,8 +146,8 @@ export function SceneLighting({ season }: SceneLightingProps) {
       <Ocean />
       <OceanSurface />
 
-      {/* Fluffy clouds */}
-      <Clouds />
+      {/* Volumetric clouds via drei */}
+      <VolumetricClouds />
     </>
   );
 }
@@ -244,52 +244,42 @@ function OceanSurface() {
   );
 }
 
-function Clouds() {
-  const clouds = useMemo(() => {
-    const items: {
-      x: number;
-      y: number;
-      z: number;
-      puffs: { dx: number; dy: number; dz: number; radius: number }[];
-      opacity: number;
-    }[] = [];
-    for (let i = 0; i < 18; i++) {
-      const angle = (i / 18) * Math.PI * 2 + Math.random() * 0.5;
-      const dist = 35 + Math.random() * 45;
-      // Each cloud is a cluster of 3-5 spheres for a fluffy look
-      const puffCount = 3 + Math.floor(Math.random() * 3);
-      const puffs: { dx: number; dy: number; dz: number; radius: number }[] = [];
-      for (let p = 0; p < puffCount; p++) {
-        puffs.push({
-          dx: (Math.random() - 0.5) * 4,
-          dy: (Math.random() - 0.5) * 1,
-          dz: (Math.random() - 0.5) * 2,
-          radius: 1.2 + Math.random() * 2,
-        });
-      }
+function VolumetricClouds() {
+  // Pre-compute cloud positions so they're stable across re-renders
+  const cloudPositions = useMemo(() => {
+    const items: { x: number; y: number; z: number; seed: number; scale: number }[] = [];
+    for (let i = 0; i < 14; i++) {
+      const angle = (i / 14) * Math.PI * 2 + (Math.sin(i * 7.3) * 0.5);
+      const dist = 35 + (Math.abs(Math.sin(i * 3.7)) * 40);
       items.push({
         x: Math.cos(angle) * dist,
-        y: 14 + Math.random() * 8,
+        y: 14 + (Math.abs(Math.sin(i * 5.1)) * 8),
         z: Math.sin(angle) * dist,
-        puffs,
-        opacity: 0.35 + Math.random() * 0.3,
+        seed: i * 17,
+        scale: 3 + Math.abs(Math.sin(i * 2.3)) * 5,
       });
     }
     return items;
   }, []);
 
   return (
-    <group>
-      {clouds.map((c, i) => (
-        <group key={i} position={[c.x, c.y, c.z]}>
-          {c.puffs.map((puff, pi) => (
-            <mesh key={pi} position={[puff.dx, puff.dy, puff.dz]}>
-              <sphereGeometry args={[puff.radius, 6, 5]} />
-              <meshBasicMaterial color="#ffffff" transparent opacity={c.opacity} depthWrite={false} />
-            </mesh>
-          ))}
-        </group>
+    <DreiClouds limit={200}>
+      {cloudPositions.map((c, i) => (
+        <Cloud
+          key={i}
+          seed={c.seed}
+          segments={12}
+          bounds={[6, 2, 3]}
+          volume={4}
+          opacity={0.35}
+          fade={15}
+          speed={0.15}
+          growth={2}
+          position={[c.x, c.y, c.z]}
+          scale={c.scale}
+          color="#ffffff"
+        />
       ))}
-    </group>
+    </DreiClouds>
   );
 }

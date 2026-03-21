@@ -1,5 +1,6 @@
 import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
+import { Float, Sparkles } from "@react-three/drei";
 import type { Mesh } from "three";
 import type { ResourceType } from "@agentica/shared";
 
@@ -88,18 +89,20 @@ export function GrassDecoration({ q, r, surfaceY }: TerrainDecorationProps) {
         </mesh>
       ))}
       {elements.flowers.map((f, i) => (
-        <group key={`f${i}`} position={[f.x, 0.06, f.z]}>
-          {/* Stem */}
-          <mesh position={[0, 0.04, 0]}>
-            <cylinderGeometry args={[0.006, 0.006, 0.08, 4]} />
-            <meshStandardMaterial color="#689f38" flatShading />
-          </mesh>
-          {/* Flower head */}
-          <mesh position={[0, 0.1, 0]}>
-            <sphereGeometry args={[0.025, 5, 5]} />
-            <meshStandardMaterial color={f.color} flatShading />
-          </mesh>
-        </group>
+        <Float key={`f${i}`} speed={2 + i * 0.3} floatIntensity={0.06} rotationIntensity={0}>
+          <group position={[f.x, 0.06, f.z]}>
+            {/* Stem */}
+            <mesh position={[0, 0.04, 0]}>
+              <cylinderGeometry args={[0.006, 0.006, 0.08, 4]} />
+              <meshStandardMaterial color="#689f38" flatShading />
+            </mesh>
+            {/* Flower head */}
+            <mesh position={[0, 0.1, 0]}>
+              <sphereGeometry args={[0.025, 5, 5]} />
+              <meshStandardMaterial color={f.color} flatShading />
+            </mesh>
+          </group>
+        </Float>
       ))}
       {elements.rocks.map((rock, i) => (
         <mesh key={`r${i}`} position={[rock.x, rock.s * 0.4, rock.z]}>
@@ -316,22 +319,24 @@ export function RockDecoration({ q, r, surfaceY }: TerrainDecorationProps) {
           <meshStandardMaterial color={b.color} roughness={0.9} flatShading />
         </mesh>
       ))}
-      {/* Crystal — slightly larger */}
+      {/* Crystal — slightly larger, with sparkles */}
       {elements.crystal && (
-        <mesh
-          position={[elements.crystal.x, 0.1, elements.crystal.z]}
-          scale={[0.06, 0.13, 0.06]}
-        >
-          <octahedronGeometry args={[1, 0]} />
-          <meshStandardMaterial
-            color={elements.crystal.color}
-            emissive={elements.crystal.color}
-            emissiveIntensity={0.7}
-            roughness={0.2}
-            metalness={0.4}
-            flatShading
-          />
-        </mesh>
+        <group position={[elements.crystal.x, 0.1, elements.crystal.z]}>
+          <mesh
+            scale={[0.06, 0.13, 0.06]}
+          >
+            <octahedronGeometry args={[1, 0]} />
+            <meshStandardMaterial
+              color={elements.crystal.color}
+              emissive={elements.crystal.color}
+              emissiveIntensity={0.7}
+              roughness={0.2}
+              metalness={0.4}
+              flatShading
+            />
+          </mesh>
+          <Sparkles count={5} size={0.8} scale={0.2} speed={0.4} opacity={0.5} color={elements.crystal.color} />
+        </group>
       )}
       {/* Pebbles */}
       {elements.pebbles.map((p, i) => (
@@ -406,15 +411,26 @@ export function WaterTile({ surfaceY, height, color, hovered, hexRadius = 0.95 }
       </mesh>
       {/* Lily pads floating on surface */}
       {lilyPads.map((pad, i) => (
-        <mesh
-          key={`lily-${i}`}
-          position={[pad.x, surfaceY + 0.01, pad.z]}
-          rotation={[-Math.PI / 2, 0, pad.rotation]}
-        >
-          <circleGeometry args={[pad.s, 6]} />
-          <meshStandardMaterial color="#4caf50" roughness={0.8} flatShading />
-        </mesh>
+        <Float key={`lily-${i}`} speed={1.5} floatIntensity={0.03} rotationIntensity={0}>
+          <mesh
+            position={[pad.x, surfaceY + 0.01, pad.z]}
+            rotation={[-Math.PI / 2, 0, pad.rotation]}
+          >
+            <circleGeometry args={[pad.s, 6]} />
+            <meshStandardMaterial color="#4caf50" roughness={0.8} flatShading />
+          </mesh>
+        </Float>
       ))}
+      {/* Water sparkles */}
+      <Sparkles
+        count={8}
+        size={0.4}
+        scale={[1.5, 0.3, 1.5]}
+        position={[0, surfaceY + 0.05, 0]}
+        speed={0.3}
+        opacity={0.25}
+        color="#ffffff"
+      />
     </group>
   );
 }
