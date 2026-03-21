@@ -22,38 +22,43 @@ const AGE_ICONS: Record<string, string> = {
 };
 
 function StructurePreview({ type, color = "#b45309" }: { type: string; color?: string }) {
-  // Structure component uses hexToWorld which offsets by ISLAND_BASE_Y (-2.2)
-  // We counteract by positioning the group at +2.2 Y so it renders at ~origin
   return (
     <div style={{ height: 220, background: "#1a1a2e", borderRadius: "8px 8px 0 0" }}>
       <Canvas
-        camera={{ position: [2, 2, 2], fov: 40 }}
+        camera={{ position: [1.5, 1.2, 1.5], fov: 45, near: 0.01, far: 100 }}
         style={{ height: "100%", width: "100%" }}
         gl={{ antialias: true }}
+        frameloop="always"
       >
         <color attach="background" args={["#1a1a2e"]} />
-        <ambientLight intensity={0.8} />
-        <directionalLight position={[5, 8, 5]} intensity={1.2} />
-        <directionalLight position={[-3, 4, -3]} intensity={0.4} />
-        <hemisphereLight args={["#87CEEB", "#8b6914", 0.3]} />
-        <Suspense fallback={null}>
-          <group position={[0, 1.6, 0]}>
-            {/* Green ground plane at structure base level */}
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.8, 0]} receiveShadow>
-              <circleGeometry args={[1.5, 16]} />
-              <meshStandardMaterial color="#4a7c10" roughness={0.9} />
+        <ambientLight intensity={1.0} />
+        <directionalLight position={[3, 5, 3]} intensity={1.5} />
+        <directionalLight position={[-2, 3, -2]} intensity={0.5} />
+        <Suspense fallback={
+          <mesh>
+            <boxGeometry args={[0.3, 0.3, 0.3]} />
+            <meshStandardMaterial color="#666" />
+          </mesh>
+        }>
+          <group>
+            {/* Ground disc at Y=0 */}
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]}>
+              <circleGeometry args={[1.2, 16]} />
+              <meshStandardMaterial color="#5a8c20" roughness={0.9} />
             </mesh>
-            {/* Structure — elevation=1 so surface is at ISLAND_BASE_Y + 0.4 */}
-            <Structure type={type as StructureType} q={0} r={0} elevation={1} color={color} />
+            {/* Structure offset: hexToWorld(0,0)=[0,-2.2,0], baseY=-2.2+0.4=-1.8
+                So shift up by 1.8 to put structure at Y=0 */}
+            <group position={[0, 1.8, 0]}>
+              <Structure type={type as StructureType} q={0} r={0} elevation={1} color={color} />
+            </group>
           </group>
         </Suspense>
         <OrbitControls
           autoRotate
-          autoRotateSpeed={3}
+          autoRotateSpeed={2}
           enableZoom={false}
           enablePan={false}
-          minPolarAngle={Math.PI / 6}
-          maxPolarAngle={Math.PI / 2.5}
+          target={[0, 0.3, 0]}
         />
       </Canvas>
     </div>
